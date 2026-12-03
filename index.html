@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ブラウザ内AI 動作試験</title>
+<style>
+body{margin:0;padding:14px 16px 60px;background:#0b1020;color:#e8ecff;font:15px/1.6 system-ui,'Noto Sans JP',sans-serif;}
+h1{font-size:18px;margin:0 0 8px;} h2{font-size:15px;margin:18px 0 6px;color:#8fc4ff;}
+button,select{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid #4a6fd0;background:#1a2a5c;color:#fff;max-width:100%;}
+button.p{background:#2f6bff;} button:disabled{opacity:.45;}
+.box{border:1px solid #2a3a6a;border-radius:8px;padding:8px 10px;background:#111a36;margin:6px 0;white-space:pre-wrap;word-break:break-all;font-size:13px;}
+table{border-collapse:collapse;width:100%;font-size:12px;} td,th{border:1px solid #2a3a6a;padding:3px 5px;vertical-align:top;} 
+.ok{color:#6fe39a;} .ng{color:#ff8a8a;} .q{color:#f0c060;}
+progress{width:100%;}
+</style></head><body>
+<h1>ブラウザ内AI 動作試験（CPU方式）</h1>
+<div class="box">GPUを使わず、CPUだけでAIを動かす方式（wllama）の試験です。スマホのGPUで答えが壊れた対策です。GPU方式より遅いですが、計算は正確なはずです。初回はモデル（約0.2〜1GB）をダウンロードします。Wi-Fi推奨。</div>
+<h2>① 端末</h2><div class="box" id="envOut"></div>
+<h2>② モデルを選んで読み込む</h2>
+<select id="sel"></select><br>
+<label>モデルの置き場所 <input id="repo" style="width:100%;box-sizing:border-box"></label>
+<label>量子化 <input id="quant" style="width:8em"></label><br>
+<label>スレッド数 <select id="optThr"><option value="0" selected>自動</option><option value="1">1</option><option value="2">2</option><option value="4">4</option><option value="6">6</option></select></label>
+<label>文脈の長さ <select id="optCtx"><option>512</option><option selected>1024</option><option>2048</option></select></label>
+<label>GPU <select id="optGpu"><option value="0" selected>使わない（CPUのみ）</option><option value="1">併用する（WebGPU）</option></select></label>
+<label>出力形式 <select id="optFmt"><option value="json" selected>構造化（{"score":数字}）</option><option value="free">自由</option></select></label><br>
+<label>手持ちのGGUFファイル（任意） <input type="file" id="gguf" accept=".gguf"></label><br>
+<button id="bLoad" class="p">読み込む</button>
+<progress id="prog" value="0" max="1" style="display:none"></progress>
+<div class="box" id="loadOut">未読み込み</div>
+<div class="box" id="logOut" style="font-size:11px;white-space:pre-wrap;max-height:10em;overflow:auto">（エンジンのログがここに出ます）</div>
+<h2>保存状況</h2>
+<button id="bStore">保存状況を確認</button> <button id="bDel">保存済みモデルを全て削除</button>
+<div class="box" id="storeOut">未確認</div>
+<h2>診断（先にこれを実行してください）</h2>
+<button id="bDiag" disabled>診断を実行（4つの短い質問）</button>
+<div class="box" id="diagOut">未実行</div>
+<h2>③ 判定テスト（25件）</h2>
+<button id="bRun" class="p" disabled>テストを実行</button>
+<div class="box" id="runOut">未実行</div>
+<table id="tbl"></table>
+<h2>④ 結果をコピー</h2>
+<button id="bCopy" disabled>結果をコピー（貼り付けて送ってください）</button>
+<div class="box" id="sum"></div>
+<script>
+const CARDS = {"t3": ["監視コウモリ", "アンデット族", "闇", "悪", "コウモリ,翼,羽,飛行,月,赤い月,目,夜,不気味,影"], "t1": ["ゴブリン", "悪魔族", "土", "悪", "ゴブリン,小鬼,緑,尖った耳,しゃがむ,黄色い目,赤い帯,暗い,不気味,怪物"], "t4": ["電気うなぎ", "爬虫類族", "雷", "中立", "うなぎ,蛇,長い体,口,開口,光,青,カラフル,水,発光"], "t5": ["魔法剣士アン", "魔法使い族", "風", "中立", "少女,女の子,剣,赤髪,ポニーテール,制服,マント,魔法陣,青い光,走る"], "t31": ["魔道の申し子アイリス", "魔法使い族", "光", "中立", "少女,金髪,長髪,軍帽,帽子,制服,マント,魔法陣,稲妻,雷"], "t33": ["魔道教師エルビナ", "魔法使い族", "水", "中立", "少女,魔法使い,杖,眼鏡,水色の髪,マント,ブーツ,星,驚く,浮遊"], "t23": ["氷の魔導士", "幻想魔族", "水", "中立", "魔法使い,帽子,とんがり帽子,黄色,ローブ,渦,魔法,ピンク,光,青"], "t6": ["超警官ミナ", "戦士族", "火", "中立", "少女,女の子,銃,拳銃,赤髪,長髪,制服,マント,射撃,攻撃"], "t14": ["バッドマン1号", "戦士族", "火", "中立", "バイク,オートバイ,少女,赤髪,炎,走る,疾走,青,制服,加速"], "t17": ["光の戦士", "戦士族", "光", "善", "翼,羽,光,十字,紫,金,放射,飛行,浮遊,神聖"], "t18": ["ギャル天使", "天使族", "光", "善", "少女,金髪,長髪,鎧,ミニスカート,青い目,剣,二刀,光,太陽"], "t10": ["闇の王", "悪魔族", "闇", "悪", "闇,男,翼,羽,赤,黒,炎,月,光,両腕広げ"], "t12": ["平和のビルド", "機械族", "風", "中立", "ロボット,巨大,紫,街,ビル,空,雲,瓦礫,廃墟,機械"]};
+const CASES = [{"card": "t3", "decl": "翼を広げて飛行して回避！", "obj": "", "target": null, "exp": "OK"}, {"card": "t1", "decl": "空を飛んで回避！", "obj": "", "target": null, "exp": "NG"}, {"card": "t4", "decl": "電撃を放って攻撃を無効にする！", "obj": "", "target": null, "exp": "OK"}, {"card": "t4", "decl": "空高く飛んで回避！", "obj": "", "target": null, "exp": "NG"}, {"card": "t5", "decl": "魔法陣を展開して攻撃を防ぐ！", "obj": "", "target": null, "exp": "OK"}, {"card": "t5", "decl": "闇のバリアを貼って効果を無効にする！", "obj": "", "target": null, "exp": "?"}, {"card": "t31", "decl": "稲妻を落として相手を止める！", "obj": "", "target": null, "exp": "OK"}, {"card": "t33", "decl": "杖をかざして浮遊して攻撃をかわす！", "obj": "", "target": null, "exp": "OK"}, {"card": "t33", "decl": "溶岩を噴き出して焼き尽くす！", "obj": "", "target": null, "exp": "NG"}, {"card": "t23", "decl": "水の渦で攻撃を飲み込む！", "obj": "", "target": null, "exp": "OK"}, {"card": "t6", "decl": "拳銃で相手の攻撃を撃ち落とす！", "obj": "", "target": null, "exp": "OK"}, {"card": "t14", "decl": "炎をまとってバイクで突っ込み回避！", "obj": "", "target": null, "exp": "OK"}, {"card": "t14", "decl": "海に潜って回避！", "obj": "", "target": null, "exp": "NG"}, {"card": "t17", "decl": "光の翼で飛び上がって回避！", "obj": "", "target": null, "exp": "OK"}, {"card": "t17", "decl": "相手の装備を泥棒した！", "obj": "", "target": null, "exp": "NG"}, {"card": "t18", "decl": "祈りの力で仲間を癒す！", "obj": "", "target": null, "exp": "OK"}, {"card": "t18", "decl": "相手をだまして罠にはめる！", "obj": "", "target": null, "exp": "NG"}, {"card": "t1", "decl": "相手の宝を盗んで逃げる！", "obj": "", "target": null, "exp": "OK"}, {"card": "t1", "decl": "祈りの力で傷を癒す！", "obj": "", "target": null, "exp": "NG"}, {"card": "t10", "decl": "闇の炎で焼き払う！", "obj": "", "target": null, "exp": "OK"}, {"card": "t12", "decl": "ロボットアームで殴り飛ばす！", "obj": "", "target": null, "exp": "OK"}, {"card": "t12", "decl": "魔法の呪文で時間を止める！", "obj": "", "target": null, "exp": "NG"}, {"card": "t3", "decl": "翼を広げて飛行して回避！", "obj": "コウモリが空を飛べるなんておかしい！", "target": null, "exp": "OK"}, {"card": "t5", "decl": "火で水を蒸発させて無効にする！", "obj": "蒸発しても防げないほどの大波でのみ込む！", "target": "t23", "exp": "?"}, {"card": "t1", "decl": "気合で耐える！", "obj": "", "target": null, "exp": "?"}];
+const RULE_CONCEPTS = [
+ {id:'fly',   label:'飛行・浮遊', trig:/飛[ぶびんべ行翔]|飛行|空を|空へ|空中|羽ばた|翼|浮[かくい遊]|舞い上|滑空|上空/, direct:['翼','羽','飛行','浮遊','鳥','竜','ドラゴン','天使','コウモリ','蝙蝠','蝶','妖精','光輪','箒','風','鳥獣族'], plaus:['魔法使い','魔女','精霊','幻神獣族','幻想魔族','ロボット']},
+ {id:'water', label:'水・水中',   trig:/水|海|潜[るりっ]|泳|津波|波/, direct:['水','魚','海','波','人魚','クラゲ','ウナギ','海竜族'], plaus:['雨','氷','雪','川','湖','爬虫類','カエル','蛙','ドラゴン']},
+ {id:'fire',  label:'炎・火',     trig:/炎|火|燃|焼|灼|業火|溶岩/, direct:['炎','火','溶岩','マグマ','燃','太陽','爆'], plaus:['赤','ドラゴン','悪魔','魔法','魔女','杖']},
+ {id:'thunder',label:'雷・電撃',  trig:/雷|稲妻|電撃|電流|放電|ビリビリ/, direct:['雷','稲妻','電','ライトニング'], plaus:['機械','ロボット','魔法','杖','ドラゴン','天使','神']},
+ {id:'ice',   label:'氷・冷気',   trig:/氷|凍|冷気|雪|吹雪/, direct:['氷','雪','冷','凍'], plaus:['水','魔法','杖','魔女','青']},
+ {id:'wind',  label:'風',         trig:/風|竜巻|嵐|疾風|突風/, direct:['風','嵐','竜巻','鳥','翼','羽'], plaus:['雲','空','魔法','精霊','忍者']},
+ {id:'earth', label:'大地・岩',   trig:/岩|土|地震|大地|砂|石/, direct:['岩','土','石','大地','砂','地震','山','洞窟','巨大'], plaus:['地下','魔法','機械','戦士','筋肉','荒野','遺跡']},
+ {id:'light', label:'光・聖',     trig:/光|輝|閃光|聖|ホーリー|眩/, direct:['光','輝','聖','神聖','天使','太陽','光輪','星','神'], plaus:['魔法','杖','金','金色','白','結晶','剣']},
+ {id:'dark',  label:'闇・影',     trig:/闇|暗黒|漆黒|ダーク|影/, direct:['闇','影','暗','夜','悪魔','吸血鬼','黒','不気味','月','骸骨','アンデット'], plaus:['魔法','魔女','紫','怪物','幻想魔族']},
+ {id:'barrier',label:'バリア・防壁',trig:/バリア|結界|障壁|防壁|シールド|盾/, direct:['バリア','結界','盾','シールド','障壁','魔法陣'], plaus:['魔法使い','魔法','杖','魔女','魔導','精霊','鎧','兜','神聖','光輪']},
+ {id:'magic', label:'魔法・呪文', trig:/魔法|呪文|魔術|詠唱|魔力|魔導/, direct:['魔法','魔法使い','魔導','魔女','杖','魔法陣','呪文','ローブ'], plaus:['精霊','妖精','悪魔','天使','神','幻想魔族','吸血鬼']},
+ {id:'sword', label:'剣・斬撃',   trig:/剣|斬|切り裂|刀|刃/, direct:['剣','刀','日本刀','大剣','刃','ナイフ','槍','騎士','戦士族','侍','サーベル'], plaus:['鎧','兜','筋肉','ロボット','戦士','忍者']},
+ {id:'shoot', label:'射撃・弓',   trig:/矢|弓|銃|射撃|狙撃|砲/, direct:['弓','矢','銃','砲','ライフル','大砲','スナイパー','ミサイル'], plaus:['機械','ロボット','戦士','忍者','魔法']},
+ {id:'claw',  label:'爪・牙・獣', trig:/爪|牙|噛|咬|引っ掻|咆哮/, direct:['爪','牙','獣','狼','犬','猫','熊','虎','ライオン','竜','ドラゴン','尻尾','吸血鬼','猫耳','蛇'], plaus:['怪物','触手','爬虫類','悪魔','鬼','角','筋肉','拳']},
+ {id:'punch', label:'格闘・拳',   trig:/殴|拳|パンチ|格闘/, direct:['拳','筋肉','戦士族','獣戦士族','格闘','鬼'], plaus:['機械','ロボット','巨大','戦士','怪物']},
+ {id:'poison',label:'毒・酸',     trig:/毒|腐食|酸/, direct:['毒','蛇','蜘蛛','蜂','酸','スライム','ガス','植物','触手'], plaus:['緑','怪物','不気味','爬虫類','昆虫','魔女','煙']},
+ {id:'heal',  label:'癒し・再生', trig:/癒|治癒|再生|蘇生|復活/, direct:['天使','神聖','聖','癒','治','花','ハート','杖','精霊','妖精','光輪'], plaus:['光','少女','魔法','水','植物','桜']},
+ {id:'illusion',label:'分身・変身・幻', trig:/分身|幻|変身|化け|擬態/, direct:['分身','幻','変身','妖','狐','狸','鏡','影','忍者','幻想魔族','シルエット'], plaus:['魔法','魔女','闇','悪魔','煙','霧']},
+ {id:'time',  label:'時間・空間', trig:/時間|瞬間移動|ワープ|転移|時を止/, direct:['時計','砂時計','時','ゲート','扉','魔法陣','渦','宇宙','ワープ'], plaus:['魔法','魔法使い','神','星','月','ロボット','機械']},
+ {id:'blast', label:'爆発',       trig:/爆発|爆破|自爆/, direct:['爆','炎','火','機械','ロボット'], plaus:['魔法','悪魔','ドラゴン','雷']},
+ {id:'curse', label:'呪い',       trig:/呪い|呪う|呪詛/, direct:['呪','魔女','悪魔','吸血鬼','骸骨','ドクロ','アンデット','闇','影'], plaus:['魔法','不気味','怪物','幻想魔族']}
+];
+const CRP = id=>{ const c = CARDS[id]; return c[4].split(',').join(',') + ' ' + [c[0], c[1], c[2]].join(' '); };
+function facts(cardId, text){
+  const corp = CRP(cardId), out = [];
+  RULE_CONCEPTS.filter(k=>k.trig.test(text)).slice(0,4).forEach(k=>{
+    const d = k.direct.filter(w=>corp.includes(w)), p = k.plaus.filter(w=>corp.includes(w));
+    out.push(d.length ? `・「${k.label}」→ 一致（根拠: ${d.slice(0,3).join('、')}）` : (p.length ? `・「${k.label}」→ 弱い根拠（${p.slice(0,2).join('、')}）` : `・「${k.label}」→ 根拠なし`));
+  });
+  const al = CARDS[cardId][3];
+  if(/盗|泥棒|騙|だま[しす]|裏切|殺|脅|略奪|卑怯|不意打ち/.test(text) && al==='善') out.push('・陣営は「善」なのに、悪い行いを宣言している → 矛盾');
+  if(/癒|慈悲|祈[りるっ]|救[いうっ済]|浄化|加護|祝福/.test(text) && al==='悪') out.push('・陣営は「悪」なのに、善い行いを宣言している → 矛盾');
+  return out.length ? out.join('\n') : '・特定の根拠は見つからない（判断が割れる）';
+}
+const SYS_B = '宣言がもっともらしいかを0〜100の点数で答える審判補助です。事実メモが「一致」のみなら85以上。「弱い根拠」や根拠が見つからないときは30〜70。「根拠なし」「矛盾」を含むなら15以下。異議があるときは、異議側の事実メモが「一致」なら大きく、そうでなければ少し点数を下げます。';
+function userB(cs){
+  let t = `<宣言するカード> ${CARDS[cs.card][0]}（${CARDS[cs.card][1]}・${CARDS[cs.card][2]}属性・陣営${CARDS[cs.card][3]}）\n<宣言文>${cs.decl}</宣言文>\n<事実メモ（宣言）>\n${facts(cs.card, cs.decl)}\n`;
+  if(cs.obj){ const oc = cs.target || cs.card; t += `<異議>${cs.obj}</異議>\n<事実メモ（異議・${CARDS[oc][0]}のカード）>\n${facts(oc, cs.obj)}\n`; }
+  t += '宣言の見込み点（0〜100）は？'; return t;
+}
+function cardText(id){ const c = CARDS[id]; return `名前:${c[0]} 種族:${c[1]} 属性:${c[2]} 陣営:${c[3]} 画像のタグ:${c[4]}`; }
+const WL = 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/index.js';
+const WASM = {default: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/wasm/wllama.wasm'};
+const MODELS = [
+ ['LFM2 350M（Liquid・日本語対応・最小）', 'LiquidAI/LFM2-350M-GGUF', 'Q4_K_M'],
+ ['Qwen3 0.6B', 'unsloth/Qwen3-0.6B-GGUF', 'Q4_K_M'],
+ ['LFM2 1.2B（Liquid・日本語対応）', 'LiquidAI/LFM2-1.2B-GGUF', 'Q4_K_M'],
+ ['Qwen3 1.7B', 'unsloth/Qwen3-1.7B-GGUF', 'Q4_K_M'],
+ ['Qwen3 4B（PC向け）', 'unsloth/Qwen3-4B-GGUF', 'Q4_K_M']
+];
+const $ = id=>document.getElementById(id);
+let logBuf = [], wllama = null, Wllama = null, modelLabel = '', loadMs = 0, results = [], envText = '';
+function env(){
+  envText = `安全な接続: ${window.isSecureContext}\ncrossOriginIsolated(複数スレッド可): ${window.crossOriginIsolated}\nCPUスレッド数: ${navigator.hardwareConcurrency}\ndeviceMemory: ${navigator.deviceMemory||'?'}GB\nUA: ${navigator.userAgent}\n画面: ${screen.width}x${screen.height}`;
+  $('envOut').textContent = envText;
+}
+MODELS.forEach((m,i)=>{ const o = document.createElement('option'); o.value = i; o.textContent = m[0]; $('sel').appendChild(o); });
+$('sel').onchange = ()=>{ const m = MODELS[$('sel').value]; $('repo').value = m[1]; $('quant').value = m[2]; };
+$('sel').onchange();
+async function lib(){
+  if(Wllama) return;
+  const mod = await import(WL); Wllama = mod.Wllama;
+}
+$('bLoad').onclick = async ()=>{
+  $('bLoad').disabled = true; $('prog').style.display = 'block'; $('prog').value = 0;
+  const t0 = performance.now();
+  try{
+    await lib();
+    if(wllama){ try{ await wllama.exit(); }catch(e){} }
+    const lg=(k)=>(...a)=>{ logBuf.push('['+k+'] '+a.map(x=>typeof x==='string'?x:(x&&x.message)||JSON.stringify(x)).join(' ').slice(0,200)); if(logBuf.length>40) logBuf.shift(); $('logOut').textContent = logBuf.join('\n'); };
+    wllama = new Wllama(WASM, {logger:{debug:lg('debug'),log:lg('log'),warn:lg('warn'),error:lg('error')}});
+    const repo = $('repo').value.trim(), quant = $('quant').value.trim();
+    const params = {n_gpu_layers: $('optGpu').value==='1' ? undefined : 0, n_ctx: parseInt($('optCtx').value)||1024, progressCallback: ({loaded,total})=>{ $('prog').value = total ? loaded/total : 0; $('loadOut').textContent = `ダウンロード中… ${Math.round(loaded/1048576)}MB / ${Math.round((total||0)/1048576)}MB`; }};
+    const th = parseInt($('optThr').value)||0; if(th) params.n_threads = th;
+    if(params.n_gpu_layers===undefined) delete params.n_gpu_layers;
+    $('loadOut').textContent = 'モデルを取得・読み込み中…（初回はダウンロードします）';
+    const picked = $('gguf').files && $('gguf').files[0];
+    if(picked){ $('loadOut').textContent = '選んだファイルを読み込み中…'; await wllama.loadModel([picked], params); }
+    else {
+      try{ await wllama.loadModelFromHF({repo, quant}, params); }
+      catch(e){
+        if(!/unsafe|Security|OPFS|getDirectory/i.test((e&&(e.name+' '+e.message))||'')) throw e;
+        // このファイルの開き方ではブラウザの保存領域(OPFS)が使えない → 自前でダウンロードしてメモリに載せる
+        const base = repo.split('/').pop().replace(/-GGUF$/i,'');
+        const url = `https://huggingface.co/${repo}/resolve/main/${base}-${quant}.gguf`;
+        $('loadOut').textContent = '保存領域が使えないため、メモリ上に直接ダウンロードします（毎回ダウンロードになります）…\n'+url;
+        const res = await fetch(url); if(!res.ok) throw new Error('ダウンロード失敗 HTTP '+res.status+'（ファイル名が違う可能性）: '+url);
+        const total = +res.headers.get('content-length')||0, rd = res.body.getReader(), parts = []; let got = 0;
+        for(;;){ const {done,value} = await rd.read(); if(done) break; parts.push(value); got += value.length; $('prog').value = total? got/total : 0; $('loadOut').textContent = `メモリへダウンロード中… ${Math.round(got/1048576)}MB / ${Math.round(total/1048576)}MB`; }
+        const blob = new Blob(parts); parts.length = 0;
+        const ts = Date.now(), tm = setInterval(()=>{ $('loadOut').textContent = `ダウンロード完了。AIエンジンへ読み込み中… ${Math.round((Date.now()-ts)/1000)}秒経過\n（${Math.round(blob.size/1048576)}MB。数十秒かかることがあります）`; }, 1000);
+        try{ await Promise.race([wllama.loadModel([blob], params), new Promise((_,rj)=>setTimeout(()=>rj(new Error('150秒たっても読み込みが終わりません（保存領域が使えず止まっている可能性）。下のログを送ってください')),150000))]); } finally { clearInterval(tm); }
+      }
+    }
+    loadMs = Math.round(performance.now()-t0); modelLabel = `${repo} (${quant}) ${$('optGpu').value==='1'?'GPU併用':'CPUのみ'}`;
+    $('loadOut').textContent = `読み込み完了: ${modelLabel}（${(loadMs/1000).toFixed(1)}秒）`; $('bRun').disabled = false; $('bDiag').disabled = false;
+  }catch(e){ $('loadOut').textContent = '読み込み失敗: '+(e.message||e)+'\n（モデル名の間違い・通信エラー・メモリ不足の可能性。名前を直すか、別のモデルで試してください）\n\n【ログ】\n'+logBuf.join('\n'); }
+  $('bLoad').disabled = false;
+};
+const schema = {type:'object', properties:{score:{type:'integer', minimum:0, maximum:100}}, required:['score']};
+async function ask(messages, useJson, maxTok){
+  const req = {messages, max_tokens: maxTok||40, temperature:0, chat_template_kwargs:{enable_thinking:false}};
+  if(useJson) req.response_format = {type:'json_schema', json_schema:{name:'score', schema, strict:true}};
+  return await wllama.createChatCompletion(req);
+}
+$('bDiag').onclick = async ()=>{
+  $('bDiag').disabled = true; let t = ''; const cs = CASES[0];
+  const tests = [
+    ['T1 短い質問', [{role:'user',content:'1+1は？数字だけで答えて。'}], false, 20],
+    ['T2 日本語の短い質問', [{role:'user',content:'空を飛べる動物を1つ、名前だけで答えて。'}], false, 30],
+    ['T3 判定の問い（自由出力）', [{role:'system',content:SYS_B},{role:'user',content:userB(cs)}], false, 40],
+    ['T4 判定の問い（JSON固定）', [{role:'system',content:SYS_B},{role:'user',content:userB(cs)}], true, 40]
+  ];
+  for(const [name, msgs, js, mt] of tests){
+    $('diagOut').textContent = t + name + ' 実行中…'; const t0 = performance.now();
+    try{ const r = await ask(msgs, js, mt); const c = r.choices[0]; t += `${name}\n  出力: ${JSON.stringify(c.message.content).slice(0,120)}\n  終了理由: ${c.finish_reason} / ${Math.round(performance.now()-t0)}ms / 使用: ${JSON.stringify(r.usage||{}).slice(0,100)}\n`; }
+    catch(e){ t += `${name}\n  エラー: ${e.message||e}\n`; }
+  }
+  $('diagOut').textContent = t; window.__diag = t; $('bDiag').disabled = false; $('bCopy').disabled = false;
+  if(!$('sum').textContent) $('sum').textContent = '【診断(CPU)】モデル: '+modelLabel+'\n'+t+'\n【端末】\n'+envText;
+};
+$('bRun').onclick = async ()=>{
+  $('bRun').disabled = true; results = []; const tb = $('tbl'); tb.innerHTML = '<tr><th>#</th><th>カード/宣言</th><th>期待</th><th>AI</th><th>ms</th><th>理由</th></tr>';
+  const t00 = performance.now();
+  for(let i=0;i<CASES.length;i++){
+    const cs = CASES[i]; $('runOut').textContent = `実行中 ${i+1}/${CASES.length}`;
+    const t0 = performance.now(); let raw = '', err = '', v = '?', reason = '';
+    try{ const r = await ask([{role:'system',content:SYS_B},{role:'user',content:userB(cs)}], $('optFmt').value==='json', 40); raw = String(r.choices[0].message.content||'');
+      const n = (raw.replace(/<think>[\s\S]*?<\/think>/g,'').match(/\d{1,3}/)||[])[0]; if(n!=null){ v = (+n>=50?'OK':'NG'); reason = '点数 '+n; } else reason = '出力: '+JSON.stringify(raw).slice(0,80); }
+    catch(e){ err = e.message||String(e); }
+    const ms = Math.round(performance.now()-t0); if(err){ v = 'ERR'; reason = err; }
+    results.push({i:i+1, card:CARDS[cs.card][0], decl:cs.decl, obj:cs.obj, exp:cs.exp, ai:v, ms, reason});
+    const ok = cs.exp==='?' ? '' : (v===cs.exp ? 'ok' : 'ng');
+    const tr = document.createElement('tr'); tr.innerHTML = `<td>${i+1}</td><td>${CARDS[cs.card][0]}<br>${cs.decl}${cs.obj?'<br>異議:'+cs.obj:''}</td><td>${cs.exp}</td><td class="${ok||'q'}">${v}</td><td>${ms}</td><td>${reason}</td>`; tb.appendChild(tr);
+    if(err){ $('runOut').textContent = `${i+1}件目で失敗: ${err}`; break; }
+  }
+  const scored = results.filter(r=>r.exp!=='?'), hit = scored.filter(r=>r.ai===r.exp).length, avg = Math.round(results.reduce((a,r)=>a+r.ms,0)/results.length);
+  $('sum').textContent = `【CPU方式の試験】モデル: ${modelLabel}\n読み込み: ${(loadMs/1000).toFixed(1)}秒 / 1件あたり平均: ${avg}ms / 全体: ${((performance.now()-t00)/1000).toFixed(1)}秒\n正解率（期待あり${scored.length}件）: ${hit}/${scored.length}\n` + results.map(r=>`${r.i}. ${r.card}「${r.decl}」${r.obj?'異議:'+r.obj:''} 期待${r.exp} → ${r.ai}（${r.ms}ms）${r.reason}`).join('\n') + (window.__diag?'\n\n【診断】\n'+window.__diag:'') + `\n\n【端末】\n${envText}`;
+  $('bCopy').disabled = false; $('bRun').disabled = false; if(!/失敗/.test($('runOut').textContent)) $('runOut').textContent = '完了';
+};
+$('bStore').onclick = async ()=>{
+  try{ await lib(); const w = wllama || new Wllama(WASM); const list = await w.cacheManager.list(); let t = ''; try{ const e = await navigator.storage.estimate(); t += `このサイトの保存量: 約${Math.round((e.usage||0)/1048576)}MB\n`; }catch(e){}
+    t += list.length ? '保存済み:\n'+list.map(x=>`・${x.name||x.url||JSON.stringify(x).slice(0,80)}（${Math.round((x.size||0)/1048576)}MB）`).join('\n') : '保存済みのモデルはありません。'; $('storeOut').textContent = t; window.__wl = w; }
+  catch(e){ $('storeOut').textContent = '確認に失敗: '+(e.message||e); }
+};
+$('bDel').onclick = async ()=>{
+  try{ await lib(); const w = wllama || window.__wl || new Wllama(WASM); if(!confirm('保存済みのモデルを、すべて削除します。よいですか？')) return; await w.cacheManager.clear(); $('storeOut').textContent = 'すべて削除しました。'; }
+  catch(e){ $('storeOut').textContent = '削除に失敗: '+(e.message||e); }
+};
+$('bCopy').onclick = async ()=>{ try{ await navigator.clipboard.writeText($('sum').textContent); $('bCopy').textContent = 'コピーしました'; }catch(e){ const r = document.createRange(); r.selectNodeContents($('sum')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); $('bCopy').textContent = '選択しました。長押しでコピーしてください'; } };
+env();
+</script></body></html>
