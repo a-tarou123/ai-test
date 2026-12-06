@@ -3711,7 +3711,17 @@ async function browserAiEnsure(){
       const mod = await import(browserAiUrl('lib/wllama.js'));
       if(browserAi.engine){ try{ await browserAi.engine.exit(); }catch(e){} browserAi.engine = null; }
       const w = new mod.Wllama({default: browserAiUrl('lib/wllama.wasm')}, {allowOffline:true});  // 保存済みのモデルがあれば、通信なしで読み込む
-      await w.loadModelFromHF({repo:m.repo, quant:m.quant}, {n_gpu_layers:0, n_ctx:1024, progressCallback:({loaded,total})=>{ const r = total ? loaded/total : 0; browserAiSetStatus(`モデルを取得中… ${Math.round(loaded/1048576)}MB / ${Math.round((total||0)/1048576)}MB`, r); }});
+      // 保存済みのモデルがあれば、通信なし（Hugging Faceへの問い合わせなし）で直接読み込む。機内モードでも動かすため
+      let cachedUrl = '';
+      try{
+        const ms = await w.modelManager.getModels();
+        const hit = ms.find(x=>x && x.url && x.url.indexOf('/'+m.repo+'/resolve/')>=0 && x.url.toUpperCase().indexOf(m.quant.toUpperCase())>=0 && x.size>1000000 && (!x.validate || x.validate()==='valid'));
+        if(hit) cachedUrl = hit.url;
+      }catch(e){}
+      const lp = {n_gpu_layers:0, n_ctx:1024, progressCallback:({loaded,total})=>{ const r = total ? loaded/total : 0; browserAiSetStatus(`モデルを取得中… ${Math.round(loaded/1048576)}MB / ${Math.round((total||0)/1048576)}MB`, r); }};
+      if(cachedUrl){ browserAiSetStatus('保存済みのAIを読み込み中…', 0.1); await w.loadModelFromUrl(cachedUrl, lp); }
+      else if(navigator.onLine===false){ throw new Error('この端末にAIモデルが保存されていません。一度オンラインにして「AIを読み込む」を押してください'); }
+      else await w.loadModelFromHF({repo:m.repo, quant:m.quant}, lp);
       browserAi.engine = w; browserAi.modelId = m.id; browserAiSetStatus('準備完了：'+m.label, 1);
       return w;
     } catch(e){ browserAi.error = String((e&&e.message)||e); browserAiSetStatus('読み込み失敗：'+browserAi.error, 0); throw e; }
