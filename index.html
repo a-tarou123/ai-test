@@ -2898,6 +2898,7 @@ const ACE_SCOPE_LABELS = {all:'魔法・罠・モンスター効果', spellTrap:
 // aceNegateScope='none' は無効化は持たないエース（エース専用効果 aceOnly だけを使う小型エース用）
 
 function aceIdsOf(ownerIdx){
+  if(state.pvp && state.pvpAces) return state.pvpAces[ownerIdx] || []; // 対戦モード: 各プレイヤーのデッキのエース
   if(ownerIdx===1 && state.cpu) return state.cpu.aiCardIds || [];
   if(ownerIdx===0 && state.mode==='campaign' && state.campaignUsedEnemyDeck){
     const e = ENEMY_ROSTER.find(x=>x.enemyId===state.campaignUsedEnemyDeck);
@@ -3314,7 +3315,7 @@ function offerFreeDeclLeave(args, mons){
     });
   };
   state.modal = {title:'自由宣言のチャンス', aceNegatePrompt:{
-    custom:true, what:'', aceName:'', scopeLabel:'', text:'',
+    toIdx:1-args.activatorIdx, custom:true, what:'', aceName:'', scopeLabel:'', text:'',
     customText:`${state.players[args.activatorIdx].name}が${card.name}の効果を発動しようとしています。あなたのモンスターが場を離れるかもしれません。自由宣言で、この効果を無効にしますか？`,
     yesLabel:'🎤 自由宣言で無効にする',
     onYes: ()=>{
@@ -3377,7 +3378,7 @@ function aceNegateGateMain(args){
     if(state.cpu && oIdx===1 && activatorIdx===1){ aceNegateGateInner(args); return; } // CPUは自分の効果には使わない
     if(state.cpu && oIdx===1){ if(cpuWorthMonsterCounter(card)) fireM(); else aceNegateGateInner(args); return; }
     state.modal = {title:`${mon.name}の効果`, aceNegatePrompt:{
-      custom:true, what:`${card.name}の発動`, aceName:mon.name, scopeLabel:'', text:'',
+      toIdx:oIdx, custom:true, what:`${card.name}の発動`, aceName:mon.name, scopeLabel:'', text:'',
       customText:`${state.players[activatorIdx].name}が${card.name}の効果を発動しようとしています。${mon.name}をリリースして、その効果を無効にして${card.name}を破壊しますか？`,
       yesLabel:'発動する',
       onYes: ()=>{ state.modal=null; fireM(); },
@@ -3394,7 +3395,7 @@ function aceNegateGateMain(args){
     return;
   }
   state.modal = {title:`${trap.name}を発動しますか？`, aceNegatePrompt:{
-    custom:true, what:`${card.name}の発動`, aceName:trap.name, scopeLabel:'', text:'',
+    toIdx:ownerIdx, custom:true, what:`${card.name}の発動`, aceName:trap.name, scopeLabel:'', text:'',
     customText:`${state.players[activatorIdx].name}が${card.name}の効果を発動しようとしています。ライフを半分払って、${trap.name}で無効にして破壊しますか？（現在のライフ: ${state.players[ownerIdx].lp}）`,
     yesLabel:'発動する',
     onYes: ()=>{ state.modal=null; fire(); },
@@ -3427,7 +3428,7 @@ function aceNegateGateInner({kind, card, activatorIdx, onProceed, onNegated, tar
   }
   const what = isBattle ? `${card ? card.name : '相手'}の攻撃による戦闘破壊` : `${card.name}の発動`;
   state.modal = {title:`${ace.name}のエース効果`, aceNegatePrompt:{
-    aceName: ace.name, what, scopeLabel: ACE_SCOPE_LABELS[ace.aceNegateScope] || '',
+    toIdx:defIdx, aceName: ace.name, what, scopeLabel: ACE_SCOPE_LABELS[ace.aceNegateScope] || '',
     text: ace.aceEffectText || '',
     onYes: ()=>{ state.modal=null; doAceNegate(defIdx, ace, isBattle ? null : card); onNegated(); },
     onNo: ()=>{ state.modal=null; onProceed(); }
@@ -3595,7 +3596,7 @@ async function runDeclarationFlow(info){
   info.doubt = '';
   info.rule = ruleAnalyze(Object.assign({}, info.ctx||{}, {declaration:info.declaration, cpuDecl: !info.declarerIsHuman}));
   const skip = !!state.aiConfig.skipJudge;
-  const live = !skip && aiConfigured();   // 実際にAIを使える状態（動作確認用スキップ中は使わない）
+  const live = !skip && !state.pvp && aiConfigured();   // 実際にAIを使える状態（動作確認用スキップ中は使わない）
   const cpuOpp = !!(state.cpu && oIdx===1);
   const cutIn = (idx)=>{ const pt = state.players[idx] && state.players[idx].portrait; if(pt) showCutIn(pt, idx===0 ? 'left' : 'right'); };
   const declCard = info.ctx && info.ctx.actorCard;
@@ -3633,7 +3634,7 @@ async function runDeclarationFlow(info){
   fdUse(oIdx, 'object');
   fxStamp('異議あり！', 'obj', 800);
   if(!(cpuOpp && !(skip && state.aiConfig.cpuManual))) cutIn(oIdx); // 人間が異議を唱えたときも、カットインで分かるように
-  const autoJudge = FREE_DECL_AUTO_JUDGE.enabled && !!state.cpu && !(skip && state.aiConfig.cpuManual);
+  const autoJudge = FREE_DECL_AUTO_JUDGE.enabled && (!!state.cpu || !!state.pvp) && !(skip && state.aiConfig.cpuManual);
   let result = null;
   if(live){ // 異議のときだけ、AIが判定する（宣言文・異議文・カードの名前/効果/フレーバー/属性/種族/画像）
     state.modal = {title:'判定中', aiThinking:true}; render();
@@ -4672,6 +4673,7 @@ function startFusion(card, idx){
 function synchroSrc(idx){ return {uid:'__synchro'+idx, name:'シンクロ召喚', type:'spell', synchro:true, fusionFrom:'synchro'}; }
 function synchroOptions(idx){ return fusionOptions(synchroSrc(idx), idx); }
 function startSynchro(idx){
+  if(state.pvpnet){ pvpnCmd({type:'synchroSummon'}); return; }
   if(!isMainPhase()){ state.message = 'シンクロ召喚はメインフェイズにしか行えません。'; render(); return; }
   const src = synchroSrc(idx);
   if(fusionOptions(src, idx).length===0){ state.message = fusionBlockMessage(src, idx); render(); return; }
@@ -4682,6 +4684,7 @@ function startSynchro(idx){
 function freeFusionSrc(idx){ return {uid:'__ffusion'+idx, name:'融合召喚', type:'spell', freeFusion:true, fusionFrom:'handField'}; }
 function freeFusionOptions(idx){ return fusionOptions(freeFusionSrc(idx), idx); }
 function startFreeFusion(idx){
+  if(state.pvpnet){ pvpnCmd({type:'fusionSummon'}); return; }
   if(!isMainPhase()){ state.message = '融合召喚はメインフェイズにしか行えません。'; render(); return; }
   const src = freeFusionSrc(idx);
   if(fusionOptions(src, idx).length===0){ state.message = '融合召喚できる組み合わせがありません（素材が揃っていない、またはモンスターゾーンに空きがありません）。'; render(); return; }
@@ -6176,6 +6179,35 @@ function isStageUnlocked(enemy){
   return prev ? state.progress.defeatedEnemyIds.includes(prev.enemyId) : true;
 }
 
+// ===== 対戦モード(2人対戦)の開始。サーバーでも端末でも同じ処理を使う =====
+// 使えるデッキ: 'starter'（初期デッキ）と、敵キャラのデッキ(enemyId)。自作デッキは検証ルールを決めてから対応。
+function pvpDeckList(){
+  return [{key:'starter', name:'魔道の申し子アイリス', ace:STARTER_ACE_IDS}].concat(ENEMY_ROSTER.map(e=>({key:e.enemyId, name:e.name, ace:e.aiCardIds||[]})));
+}
+function pvpResolveDeck(key){
+  if(key==='starter') return {name:'魔道の申し子アイリス', deckIds:STARTER_DECK_IDS, extraIds:STARTER_EXTRA_IDS, aceIds:STARTER_ACE_IDS, portrait:(typeof PLAYER_PORTRAIT!=='undefined' && PLAYER_PORTRAIT) ? PLAYER_PORTRAIT : null};
+  const e = ENEMY_ROSTER.find(x=>x.enemyId===key); if(!e) return null;
+  return {name:e.name, deckIds:e.deckCardIds, extraIds:e.extraCardIds||[], aceIds:e.aiCardIds||[], portrait:e.portrait||null};
+}
+// specs: [{name, deckKey}, {name, deckKey}], first: 0|1（先攻。サーバーが乱数で決める）
+function startPvpMatch(specs, first){
+  const ds = specs.map(s=>pvpResolveDeck(s.deckKey));
+  if(ds.some(d=>!d)) return {ok:false, error:'使えないデッキです'};
+  state.pvp = true; state.cpu = null; state.mode = 'pvp';
+  state.players = ds.map((d,i)=>makePlayer(specs[i].name || d.name, d.deckIds, d.extraIds));
+  state.players.forEach((pl,i)=>{ pl.portrait = ds[i].portrait; pl.deckKey = specs[i].deckKey; });
+  state.pvpAces = ds.map(d=>d.aceIds);
+  state.campaignEnemy = null; state.campaignUsedEnemyDeck = null;
+  state.current = first===1 ? 1 : 0; state.phase = 'main1'; state.turnCount = 1;
+  state.lockAllTurn = null; state.lockAllUid = null; state.lockMonsterTurn = null; state.lockAttackTurn = null; state._skipTurns = 0; state._winPending = false; state._winMap = {}; state._aceGateKey = null;
+  state.selection = null; state.modal = null; state.firstTurnOfGame = true; state.cpuThinking = false; state.cpuPendingEffect = null;
+  state.log = []; state.showLog = false; state.lastBattle = null; state.lastPlaced = null; state.turnOnlyBuffs = [];
+  state.message = `${state.players[state.current].name}の先攻です。`;
+  state.setupDone = true; state.gameOver = false;
+  render();
+  return {ok:true};
+}
+
 function startCampaignBattle(enemy){
   state.campaignEnemy = enemy;
   const selKey = state.progress.selectedDeckKey || 'free';
@@ -6582,9 +6614,7 @@ function render(){
 }
 let _fxLast = null;
 function renderCore(){
-  try{ purgeTokens(); }catch(e){}
-  sweepStrayCards();
-  recomputeAuras();
+  if(!state.pvpnet){ try{ purgeTokens(); }catch(e){} sweepStrayCards(); recomputeAuras(); }
   const board = document.getElementById('board');
   // +／-やℹ️ボタンのたびに再描画で先頭に戻ってしまわないよう、デッキ編成画面のスクロール位置を保持する
   const prevScrollable = board.querySelector('.player-zone');
@@ -6596,6 +6626,11 @@ function renderCore(){
     clearSidePortraits();
     board.appendChild(renderModeSelect());
     if(state.modal) board.appendChild(renderModal());
+    return;
+  }
+  if(state.mode==='pvpnet' && !(PVPN.view && PVPN.screen==='game')){
+    clearSidePortraits();
+    board.appendChild(pvpnRender());
     return;
   }
   if(state.mode==='rules'){
@@ -6642,8 +6677,8 @@ function renderCore(){
     return;
   }
 
-  const bottomIdx = state.cpu ? 0 : state.current;
-  const topIdx = state.cpu ? 1 : opp();
+  const bottomIdx = state.pvpnet ? state.pvpSeat : (state.cpu ? 0 : state.current);
+  const topIdx = state.pvpnet ? 1-state.pvpSeat : (state.cpu ? 1 : opp());
   const p = state.players[bottomIdx];
   const o = state.players[topIdx];
 
@@ -6654,7 +6689,7 @@ function renderCore(){
 
   const topbar = el('div','topbar');
   const info = el('div');
-  info.innerHTML = `<div class="turn-info">ターン ${state.turnCount} — ${state.players[state.current].name}の番</div><div class="phase-label">${phaseLabel(state.phase)}</div>`;
+  info.innerHTML = `<div class="turn-info">ターン ${state.turnCount} — ${state.players[state.current].name}の番</div><div class="phase-label">${phaseLabel(state.phase)}</div>` + (state.pvpnet ? '<div id="pvn-timer"></div>' : '');
   const btnGroup = el('div','topbar-icons');
   const settingsBtn = el('button','icon-btn');
   settingsBtn.innerHTML = '&#9881;';
@@ -6668,6 +6703,7 @@ function renderCore(){
   portraitBtn.innerHTML = document.body.classList.contains('portraits-hidden') ? '&#128100;&#8203;' : '&#128065;';
   portraitBtn.title = document.body.classList.contains('portraits-hidden') ? '立ち絵を表示' : '立ち絵を非表示';
   portraitBtn.onclick = ()=>{ document.body.classList.toggle('portraits-hidden'); render(); };
+  if(state.pvpnet){ const sb = el('button','icon-btn'); sb.innerHTML = '&#127987;'; sb.title = '降参'; sb.onclick = ()=>pvpnSurrenderAsk(); btnGroup.appendChild(sb); }
   btnGroup.appendChild(settingsBtn);
   btnGroup.appendChild(logBtn);
   btnGroup.appendChild(portraitBtn);
@@ -6708,6 +6744,7 @@ function renderCore(){
   if(state.modal){
     board.appendChild(renderModal());
   }
+  if(state.pvpnet) board.appendChild(pvpnOverlay());
 }
 
 function renderEventBanner(){
@@ -6758,6 +6795,443 @@ function renderLogPanel(){
   return panel;
 }
 
+// PVPN-CLIENT-BEGIN
+// ==================== 2人対戦（オンライン）クライアント ====================
+// 対戦の進行はすべてサーバーが行う。この画面は「サーバーから届いた自分に見える盤面(view)」を描き、
+// 「やりたいこと(コマンド)」と「質問への答え」を送るだけ。一人プレイの state は一切触らない。
+const PVPN_SERVER = 'https://duelbase-server.asttq613.workers.dev';
+const PVPN = {
+  screen:'lobby', ws:null, code:'', seat:null, token:null, names:[null,null], status:'idle', first:null,
+  name:'', deckKey:'starter', joinCode:'', view:null, deadline:null, oppConn:true, oppDeadline:null,
+  sel:null, atk:null, picks:[], qSig:'', pending:false, msg:'', err:'', end:null, showGrave:null,
+  decl:{text:'',eff:'',val:''}, resp:{text:''}, tick:null, queue:[], playing:false, leaving:false, retry:0, nid:0, connecting:false
+};
+(function(){ try{ PVPN.name = localStorage.getItem('duelPvpName')||''; PVPN.deckKey = localStorage.getItem('duelPvpDeck')||'starter'; }catch(e){} })();
+function pvpnSession(set){ try{ if(set===undefined){ return JSON.parse(localStorage.getItem('duelPvpSession')||'null'); } if(set) localStorage.setItem('duelPvpSession', JSON.stringify(set)); else localStorage.removeItem('duelPvpSession'); }catch(e){ return null; } }
+function pvpnOpen(){ state.mode = 'pvpnet'; PVPN.screen = PVPN.ws ? PVPN.screen : 'lobby'; PVPN.err = ''; render(); }
+function pvpnLeave(){
+  PVPN.leaving = true; try{ if(PVPN.ws) PVPN.ws.close(); }catch(e){}
+  PVPN.ws = null; PVPN.view = null; PVPN.end = null; PVPN.screen = 'lobby'; PVPN.status = 'idle'; PVPN.code = ''; PVPN.token = null; PVPN.names = [null,null];
+  pvpnSession(null); if(PVPN.tick){ clearInterval(PVPN.tick); PVPN.tick = null; }
+  state.pvpnet = false; state.pvp = false; state.setupDone = false; state.modal = null; state.selection = null;
+  state.mode = null; render();
+}
+function pvpnSave(){ try{ localStorage.setItem('duelPvpName', PVPN.name); localStorage.setItem('duelPvpDeck', PVPN.deckKey); }catch(e){} }
+async function pvpnCreate(){
+  const nm = PVPN.name.trim(); if(!nm){ PVPN.err = '名前を入力してください'; return render(); }
+  pvpnSave(); PVPN.err = ''; PVPN.connecting = true; render();
+  try{
+    const r = await fetch(PVPN_SERVER + '/api/new', {method:'POST'}); const j = await r.json();
+    if(!j || !j.code) throw new Error('部屋コードを作れませんでした');
+    pvpnConnect(j.code, {t:'hello', name:nm, deckKey:PVPN.deckKey});
+  }catch(e){ PVPN.connecting = false; PVPN.err = 'サーバーにつながりません（' + String(e && e.message || e).slice(0,60) + '）'; render(); }
+}
+function pvpnJoin(){
+  const nm = PVPN.name.trim(); if(!nm){ PVPN.err = '名前を入力してください'; return render(); }
+  const code = PVPN.joinCode.trim().toUpperCase(); if(!/^[A-Z0-9]{4,8}$/.test(code)){ PVPN.err = '部屋コードを入力してください'; return render(); }
+  pvpnSave(); PVPN.err = ''; PVPN.connecting = true; render();
+  pvpnConnect(code, {t:'hello', name:nm, deckKey:PVPN.deckKey});
+}
+function pvpnResume(){
+  const s = pvpnSession(); if(!s || !s.code || !s.token) return;
+  PVPN.err = ''; PVPN.connecting = true; render(); pvpnConnect(s.code, {t:'hello', token:s.token});
+}
+function pvpnConnect(code, hello){
+  PVPN.leaving = false; PVPN.code = code;
+  try{ if(PVPN.ws){ PVPN.ws.onclose = null; PVPN.ws.close(); } }catch(e){}
+  let ws; try{ ws = new WebSocket(PVPN_SERVER.replace(/^http/, 'ws') + '/ws/' + code); }catch(e){ PVPN.connecting = false; PVPN.err = '接続できません'; return render(); }
+  PVPN.ws = ws;
+  ws.onopen = ()=>{ PVPN.retry = 0; ws.send(JSON.stringify(hello)); };
+  ws.onmessage = ev=>{ let m; try{ m = JSON.parse(ev.data); }catch(e){ return; } pvpnOnMsg(m); };
+  ws.onclose = ()=>{
+    if(PVPN.ws !== ws) return;
+    PVPN.connecting = false;
+    if(PVPN.leaving || PVPN.end) return;
+    if(PVPN.status==='playing' || PVPN.status==='lobby'){
+      PVPN.msg = '接続が切れました。つなぎ直しています…'; render();
+      if(PVPN.retry < 20 && PVPN.token){ PVPN.retry++; setTimeout(()=>{ if(PVPN.ws===ws && !PVPN.leaving && !PVPN.end) pvpnConnect(PVPN.code, {t:'hello', token:PVPN.token}); }, 2000); }
+      else { PVPN.err = 'サーバーとの接続が切れました。'; render(); }
+    } else { PVPN.err = PVPN.err || '部屋に入れませんでした。コードを確かめてください'; render(); }
+  };
+  if(!PVPN.tick) PVPN.tick = setInterval(pvpnTickUpdate, 500);
+}
+function pvpnOnMsg(m){
+  switch(m.t){
+    case 'welcome':
+      PVPN.connecting = false; PVPN.seat = m.seat; PVPN.token = m.token; PVPN.code = m.code || PVPN.code; PVPN.names = m.names || PVPN.names; PVPN.err = '';
+      PVPN.status = m.status==='playing' ? 'playing' : (m.status==='ended' ? 'ended' : 'lobby');
+      PVPN.screen = (PVPN.status==='playing' || PVPN.status==='ended') ? 'game' : 'lobby';
+      pvpnSession({code:PVPN.code, token:PVPN.token}); PVPN.msg = ''; break;
+    case 'lobby': PVPN.names = m.names || PVPN.names; break;
+    case 'start': PVPN.names = m.names || PVPN.names; PVPN.first = m.first; PVPN.status = 'playing'; PVPN.screen = 'game'; PVPN.msg = ''; PVPN.sel = null; PVPN.atk = null; break;
+    case 'view':
+      PVPN.status = 'playing'; PVPN.screen = 'game';
+      PVPN.queue.push({view:m.view, fx:m.fx||[]}); pvpnPump(); return;
+    case 'result': PVPN.pending = false; if(!m.ok){ PVPN.msg = m.error || '実行できませんでした'; if(state.pvpnet) state.message = PVPN.msg; } else PVPN.msg = ''; break;
+    case 'opponent': PVPN.oppConn = !!m.connected; PVPN.oppDeadline = m.connected ? null : (m.deadline || null); break;
+    case 'timeout': PVPN.msg = m.turn ? ((m.seat===PVPN.seat ? 'あなたの' : '相手の') + 'ターンの持ち時間が切れたため、ターンを終了しました。') : ((m.seat===PVPN.seat ? 'あなたの' : '相手の') + '制限時間が切れたため、自動で進めました。'); if(state.pvpnet) state.message = PVPN.msg; break;
+    case 'end': PVPN.end = m; PVPN.status = 'ended'; PVPN.screen = 'game'; pvpnSession(null); break;
+    case 'error': PVPN.connecting = false; PVPN.pending = false; PVPN.err = m.error || 'エラー'; if(PVPN.status==='idle') PVPN.screen = 'lobby'; break;
+  }
+  render();
+}
+function pvpnSyncQuestion(){
+  const q = PVPN.view && PVPN.view.question;
+  const sig = q ? JSON.stringify([q.kind, q.purpose, q.cardUid, q.title, q.attackerUid, (q.chosen||[]).length, (q.pool||q.options||[]).length]) : '';
+  if(sig !== PVPN.qSig){ PVPN.qSig = sig; PVPN.picks = []; PVPN.resp.text = ''; if(q && q.kind==='declaration'){ PVPN.decl = {text:'', eff:(q.allowedEffects||[])[0]||'', val:''}; } }
+  PVPN.atk = null;
+}
+function pvpnSend(obj){ try{ if(PVPN.ws && PVPN.ws.readyState===1){ PVPN.ws.send(JSON.stringify(obj)); return true; } }catch(e){} PVPN.msg = '接続されていません'; return false; }
+function pvpnCmd(cmd){
+  if(PVPN.pending) return; PVPN.msg = '';
+  const id = ++PVPN.nid; if(pvpnSend({t:'cmd', id, cmd})){ PVPN.pending = true; PVPN.sel = null; PVPN.atk = null; if(state.selection && state.selection.mode==='attack-target') state.selection = null; setTimeout(()=>{ if(PVPN.pending && PVPN.nid===id){ PVPN.pending = false; render(); } }, 8000); }
+  render();
+}
+function pvpnAnswer(choice){ pvpnCmd({type:'answer', choice}); }
+function pvpnSurrender(){ if(!PVPN.confirmSurrender){ PVPN.confirmSurrender = true; render(); return; } PVPN.confirmSurrender = false; pvpnSend({t:'surrender'}); }
+function pvpnTickUpdate(){
+  const t = document.getElementById('pvn-timer'); if(!t) return;
+  let txt = '';
+  if(!PVPN.oppConn && PVPN.oppDeadline){ txt = '相手が切断中… あと' + Math.max(0, Math.ceil((PVPN.oppDeadline - Date.now())/1000)) + '秒で不戦勝'; }
+  else if(PVPN.deadline){ const s = Math.max(0, Math.ceil((PVPN.deadline - Date.now())/1000)); const wq = PVPN.view && PVPN.view.question && PVPN.view.question.kind==='waiting'; txt = (wq ? '相手が選んでいます ' : '') + '残り ' + s + ' 秒'; t.dataset.low = s<=10 ? '1' : '0'; }
+  t.textContent = txt;
+}
+
+// ---------- 画面 ----------
+(function(){
+  const css = document.createElement('style');
+  css.textContent = `
+  .pvn{max-width:760px;margin:0 auto;padding:10px 10px 90px;color:#e8f4ff;font-size:14px}
+  .pvn h2{color:var(--gold);margin:6px 0 10px}
+  .pvn input,.pvn select,.pvn textarea{width:100%;box-sizing:border-box;padding:9px;border-radius:8px;border:1px solid #3a5a70;background:#0e1a24;color:#e8f4ff;font-size:15px;margin:4px 0 10px}
+  .pvn textarea{min-height:84px}
+  .pvn button{padding:9px 14px;border-radius:8px;margin:3px 4px 3px 0}
+  .pvn .err{color:#ff8a8a;margin:6px 0}
+  .pvn .note{color:#9db6c8;font-size:12px;line-height:1.5}
+  .pvn-top{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px}
+  .pvn-pickrow{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+  .pvn-pick{width:100px;height:168px;flex-shrink:0;padding:4px 6px;cursor:pointer;box-sizing:border-box;position:relative}
+  .pvn-picked{outline:3px solid #6aff9a;box-shadow:0 0 14px #6aff9a;transform:translateY(-4px)}
+  .pvn-q input,.pvn-q select,.pvn-q textarea{width:100%;box-sizing:border-box;padding:9px;border-radius:8px;border:1px solid #3a5a70;background:#0e1a24;color:#e8f4ff;font-size:15px;margin:4px 0 10px}
+  .pvn-q textarea{min-height:84px}.pvn-q button{padding:9px 14px;border-radius:8px;margin:3px 4px 3px 0}
+  .pvn-q .err{color:#ff8a8a}
+  #pvn-timer{font-size:12px;color:#ffd75a;min-height:14px}#pvn-timer[data-low="1"]{color:#ff6a6a}
+  .pvn-timer{font-weight:bold;color:#ffd75a}.pvn-timer[data-low="1"]{color:#ff6a6a}
+  .pvn-pl{background:#10202c;border:1px solid #2b4558;border-radius:10px;padding:6px 8px;margin:6px 0}
+  .pvn-pl .hd{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;font-size:13px}
+  .pvn-pl .lp{font-weight:bold;color:#7fe3ff}
+  .pvn-row{display:flex;gap:6px;margin:5px 0;flex-wrap:wrap}
+  .pvn-c{width:92px;min-height:76px;box-sizing:border-box;border:1px solid #3d6178;border-radius:8px;background:#162b3a;padding:4px;font-size:11px;line-height:1.3;cursor:pointer;position:relative;overflow:hidden}
+  .pvn-c.empty{opacity:.3;cursor:default;display:flex;align-items:center;justify-content:center}
+  .pvn-c.back{background:repeating-linear-gradient(45deg,#3a2a52,#3a2a52 6px,#2b1f3d 6px,#2b1f3d 12px);display:flex;align-items:center;justify-content:center;color:#caa8ff}
+  .pvn-c.sel{outline:2px solid #ffd75a}.pvn-c.pick{outline:2px solid #6aff9a;background:#1c4030}.pvn-c.tgt{outline:2px dashed #ff7a7a}
+  .pvn-c.def{transform:rotate(0)}.pvn-c .nm{font-weight:bold;font-size:12px}.pvn-c .st{color:#ffd75a}.pvn-c .tg{color:#9db6c8}
+  .pvn-c img{width:100%;height:34px;object-fit:cover;border-radius:4px;display:block;margin-bottom:2px}
+  .pvn-hand{display:flex;gap:6px;overflow-x:auto;padding:4px 0}.pvn-hand .pvn-c{flex:0 0 92px}
+  .pvn-det{background:#10202c;border:1px solid #2b4558;border-radius:10px;padding:8px;margin:6px 0;font-size:13px}
+  .pvn-q{background:#20263a;border:2px solid #ffd75a;border-radius:12px;padding:10px;margin:8px 0}
+  .pvn-q .t{font-weight:bold;color:#ffd75a;margin-bottom:6px}
+  .pvn-msg{color:#ffd0a0;min-height:18px;margin:4px 0}
+  .pvn-bar{position:fixed;left:0;right:0;bottom:0;background:#0b141c;border-top:1px solid #2b4558;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));display:flex;gap:6px;flex-wrap:wrap;justify-content:center;z-index:5}
+  .pvn-end{background:#2a2410;border:2px solid #ffd75a;border-radius:12px;padding:14px;margin:10px 0;text-align:center;font-size:16px}
+  `;
+  document.head.appendChild(css);
+})();
+function pvpnBtn(label, fn, cls, disabled){ const b = el('button', cls); b.textContent = label; if(disabled) b.disabled = true; else b.onclick = fn; return b; }
+function pvpnTpl(c){ return c && TEMPLATES.find(t=>t.id===c.id) || null; }
+function pvpnCardMap(){
+  const mp = {}; const v = PVPN.view; if(!v) return mp;
+  v.players.forEach(p=>{ [p.hand, p.extraDeck, p.field, p.spellTrap, p.graveyard, p.banished].forEach(arr=>(arr||[]).forEach(c=>{ if(c && c.uid) mp[c.uid] = c; })); });
+  const pc = v.question && v.question.poolCards; if(pc) Object.keys(pc).forEach(u=>{ mp[u] = pvpnEnrich(pc[u]); });
+  return mp;
+}
+function pvpnPickCard(c, opt){
+  opt = opt || {};
+  let card;
+  if(c && c.name && c.id!==undefined && !(c.faceDown && c.name==='伏せカード')){ try{ card = renderCard(c, {location:'pick', owner:-1, locked:true}); }catch(e){ card = null; } }
+  if(!card) card = pvpnCardEl(c, {});
+  card.classList.add('pvn-pick'); if(opt.pick) card.classList.add('pvn-picked');
+  card.onclick = opt.onClick || null; card.ondragstart = null; card.draggable = false;
+  return card;
+}
+function pvpnCardEl(c, opt){
+  opt = opt || {};
+  const d = el('div', 'pvn-c' + (c ? '' : ' empty') + (c && c.faceDown && !c.name ? ' back' : '') + (opt.sel ? ' sel' : '') + (opt.pick ? ' pick' : '') + (opt.tgt ? ' tgt' : ''));
+  if(!c){ d.textContent = '—'; return d; }
+  if(c.faceDown && !c.name){ d.textContent = '伏せ'; if(opt.onClick) d.onclick = opt.onClick; return d; }
+  const art = (typeof CARD_ARTS!=='undefined' && CARD_ARTS[c.id]) || null;
+  if(art){ const im = el('img'); im.src = art; im.alt = ''; d.appendChild(im); }
+  const nm = el('div','nm'); nm.textContent = (c.faceDown ? '(伏)' : '') + c.name; d.appendChild(nm);
+  const info = el('div', c.type==='monster' ? 'st' : 'tg');
+  if(c.type==='monster'){ info.textContent = `ATK${c.atk} / DEF${c.def}` + (c.position==='defense' ? ' 守' : ' 攻'); }
+  else info.textContent = c.type==='spell' ? '魔法' : (c.type==='trap' ? '罠' : c.type);
+  d.appendChild(info);
+  if(opt.onClick) d.onclick = opt.onClick;
+  return d;
+}
+function pvpnRender(){
+  const wrap = el('div','pvn');
+  wrap.appendChild(pvpnLobby()); return wrap;
+}
+function pvpnLobby(){
+  const w = el('div');
+  const h = el('h2'); h.textContent = '🌐 2人対戦（オンライン）'; w.appendChild(h);
+  if(PVPN.status==='lobby' && PVPN.code){
+    const p = el('div','pvn-q');
+    p.innerHTML = '';
+    const t = el('div','t'); t.textContent = '部屋コード： ' + PVPN.code; p.appendChild(t);
+    const s = el('div'); s.textContent = '相手にこのコードを伝えてください。相手が入ると、すぐに対戦が始まります。'; p.appendChild(s);
+    const n = el('div','note'); n.textContent = '参加者： ' + PVPN.names.map(x=>x||'（待っています…）').join(' / '); p.appendChild(n);
+    w.appendChild(p);
+    w.appendChild(pvpnBtn('やめて戻る', ()=>pvpnLeave()));
+    return w;
+  }
+  const n1 = el('div','note'); n1.textContent = '友達と1対1で対戦します。ルールはスタンダードデュエル。進行はサーバーが管理するので、ズルはできません。'; w.appendChild(n1);
+  const l1 = el('div'); l1.textContent = 'あなたの名前'; w.appendChild(l1);
+  const inp = el('input'); inp.value = PVPN.name; inp.maxLength = 12; inp.oninput = ()=>{ PVPN.name = inp.value; }; w.appendChild(inp);
+  const l2 = el('div'); l2.textContent = '使うデッキ'; w.appendChild(l2);
+  const sel = el('select');
+  pvpDeckListSafe().forEach(d=>{ const o = el('option'); o.value = d.key; o.textContent = d.name; if(d.key===PVPN.deckKey) o.selected = true; sel.appendChild(o); });
+  sel.onchange = ()=>{ PVPN.deckKey = sel.value; }; w.appendChild(sel);
+  const b1 = pvpnBtn(PVPN.connecting ? '接続中…' : '部屋を作る（コードを友達に送る）', ()=>pvpnCreate(), 'primary', PVPN.connecting); w.appendChild(b1);
+  const l3 = el('div'); l3.style.marginTop = '14px'; l3.textContent = '友達から部屋コードをもらった場合'; w.appendChild(l3);
+  const ci = el('input'); ci.value = PVPN.joinCode; ci.maxLength = 8; ci.placeholder = '例：DYEP2'; ci.oninput = ()=>{ PVPN.joinCode = ci.value; }; w.appendChild(ci);
+  w.appendChild(pvpnBtn('コードで参加する', ()=>pvpnJoin(), 'primary', PVPN.connecting));
+  const ss = pvpnSession();
+  if(ss && ss.code){ const r = el('div'); r.style.marginTop = '12px'; r.appendChild(pvpnBtn('前回の部屋（' + ss.code + '）に戻る', ()=>pvpnResume(), null, PVPN.connecting)); w.appendChild(r); }
+  if(PVPN.err){ const e = el('div','err'); e.textContent = PVPN.err; w.appendChild(e); }
+  const back = el('div'); back.style.marginTop = '16px'; back.appendChild(pvpnBtn('← メニューに戻る', ()=>{ state.mode = null; render(); })); w.appendChild(back);
+  return w;
+}
+function pvpDeckListSafe(){ try{ return pvpDeckList(); }catch(e){ return [{key:'starter', name:'魔道の申し子アイリス'}]; } }
+
+
+// ---------- サーバーの盤面(view)を、普段の画面が読む state に写す ----------
+function pvpnPlaceholder(kind, i){ return {uid:kind+i, id:'', name:'？', type:'monster', faceDown:true, rarity:'N', atk:0, def:0, cost:0}; }
+function pvpnEnrich(c){
+  if(!c) return null;
+  if(c.faceDown && !c.name) return {uid:c.uid, id:'', name:'伏せカード', type:'spell', faceDown:true, rarity:'N', effect:'', effectType:'none'};
+  const t = TEMPLATES.find(x=>x.id===c.id) || {};
+  return Object.assign({}, t, c);
+}
+function pvpnApplyView(v){
+  if(!v) return;
+  const seat = v.you;
+  state.pvp = true; state.pvpnet = true; state.cpu = null; state.pvpSeat = seat; state.mode = 'pvpnet';
+  state.setupDone = true; state.gameOver = !!v.gameOver; state.campaignEnemy = null;
+  state.current = v.current; state.phase = v.phase; state.turnCount = v.turnCount; state.firstTurnOfGame = !!v.firstTurnOfGame;
+  state.modal = null; if(state.selection && state.selection.mode!=='attack-target') state.selection = null; else state.selection = null;
+  state.cpuThinking = false; state.cpuPendingEffect = null; state.lastBattle = null;
+  state.players = v.players.map((p,i)=>{
+    const pl = makePlayer(p.name, [], []);
+    const mine = (i===seat);
+    pl.name = p.name; pl.lp = p.lp; pl.normalSummonUsed = !!p.normalSummonUsed;
+    pl.deck = Array.from({length:p.deckCount}, (_,k)=>pvpnPlaceholder('d'+i+'_', k));
+    pl.hand = mine ? (p.hand||[]).map(pvpnEnrich) : Array.from({length:p.handCount}, (_,k)=>pvpnPlaceholder('h'+i+'_', k));
+    pl.extraDeck = mine ? (p.extraDeck||[]).map(pvpnEnrich) : Array.from({length:p.extraDeckCount}, (_,k)=>pvpnPlaceholder('x'+i+'_', k));
+    pl.field = p.field.map(pvpnEnrich); pl.spellTrap = p.spellTrap.map(pvpnEnrich);
+    pl.graveyard.splice(0, pl.graveyard.length); (p.graveyard||[]).forEach(c=>Array.prototype.push.call(pl.graveyard, pvpnEnrich(c)));
+    pl.banished = (p.banished||[]).map(pvpnEnrich);
+    pl.deckKey = p.deckKey || null;
+    try{ const d = p.deckKey && pvpResolveDeck(p.deckKey); pl.portrait = d ? d.portrait : null; }catch(e){ pl.portrait = null; }
+    return pl;
+  });
+  try{ state.pvpAces = state.players.map(pl=>{ const d = pl.deckKey && pvpResolveDeck(pl.deckKey); return d ? d.aceIds : []; }); }catch(e){ state.pvpAces = [[],[]]; }
+  if(v.message) state.message = v.message;
+}
+
+// ---------- サーバーが記録した「出来事」を、一人用と同じ演出で順番に再生する ----------
+const pvpnSleep = (ms)=>new Promise(r=>setTimeout(r, ms));
+function pvpnCard(c){ if(!c || !c.__c) return c; for(const pl of (state.players||[])){ for(const z of [pl.hand, pl.field, pl.spellTrap, pl.graveyard, pl.banished, pl.extraDeck]){ const f = (z||[]).find(x=>x && x.uid===c.uid); if(f) return f; } } return pvpnEnrich({uid:c.uid, id:c.id}); }
+function pvpnApplyQueued(it){
+  PVPN.view = it.view; PVPN.deadline = it.view && it.view.deadline || null;
+  pvpnSyncQuestion(); pvpnApplyView(it.view); render();
+}
+async function pvpnPlayFx(e){
+  const a = e.a || [];
+  try{
+    switch(e.t){
+      case 'fxOnCard': fxOnCard(a[0], a[1], a[2]); break;
+      case 'fxOnLpBanner': fxOnLpBanner(a[0], a[1], a[2]); break;
+      case 'fxTributeSlam': fxTributeSlam(a[0]); break;
+      case 'fxDestroyCard': fxDestroyCard(a[0]); break;
+      case 'fxBanner': fxBanner(a[0], a[1], a[2]); break;
+      case 'fxShake': fxShake(a[0]); break;
+      case 'fxNegateFlash': fxNegateFlash(); break;
+      case 'actCut': showActivationCutIn(pvpnCard(a[0]), a[1]); await pvpnSleep(900); break;
+      case 'fusCut': showFusionCutIn((a[0]||[]).map(pvpnCard), pvpnCard(a[1]), a[2]); await pvpnSleep(1200); break;
+      case 'stamp': await Promise.race([fxStamp(a[0], a[1], a[2]), pvpnSleep(2500)]); break;
+      case 'clash': await Promise.race([showClashResult(a[0], a[1]), pvpnSleep(3500)]); break;
+    }
+  }catch(err){}
+}
+async function pvpnPump(){
+  if(PVPN.playing) return; PVPN.playing = true;
+  try{
+    while(PVPN.queue.length){
+      const it = PVPN.queue.shift();
+      const fast = !PVPN.view || PVPN.queue.length>=2 || !(typeof fxOk==='function' && fxOk());
+      const evs = it.fx || [];
+      if(fast || !evs.length){ pvpnApplyQueued(it); const ms = evs.filter(e=>e.t==='msg'); if(ms.length) state.message = ms[ms.length-1].a[0]; render(); continue; }
+      // 1) 攻撃の突進は、いまの盤面（まだ変化前）の上で再生する
+      for(const e of evs){ if(e.t==='rush'){ await new Promise(res=>{ let d = false; const fin = ()=>{ if(!d){ d = true; res(); } }; try{ playAttackRush(e.a[0], e.a[1], e.a[2], fin); }catch(err){ fin(); } setTimeout(fin, 2500); }); } }
+      // 2) 盤面を更新
+      pvpnApplyQueued(it);
+      // 3) メッセージと演出を、出来事の順に
+      const msgs = evs.filter(e=>e.t==='msg').length; const gap = msgs>6 ? 350 : (msgs>3 ? 550 : 800);
+      for(let i=0;i<evs.length;i++){
+        const e = evs[i];
+        if(e.t==='rush') continue;
+        if(e.t==='msg'){ state.message = e.a[0]; render(); const last = !evs.slice(i+1).some(x=>x.t==='msg'); if(!last) await pvpnSleep(gap); }
+        else await pvpnPlayFx(e);
+      }
+    }
+  } finally { PVPN.playing = false; render(); }
+}
+// ---------- カードを押したときの動き（普段の onCardClick と同じ対応を、サーバーへの命令に置き換えたもの） ----------
+function pvpnMsg(t){ state.message = t; render(); }
+function pvpnCardClick(c, ctx){
+  const v = PVPN.view; if(!v || PVPN.end || PVPN.pending || PVPN.playing) return;
+  if(v.question) return;
+  const seat = v.you, sel = state.selection;
+  if(sel && sel.mode==='attack-target'){
+    if(ctx.location==='field' && ctx.owner===1-seat){
+      const uid = sel.attackerUid; state.selection = null; pvpnCmd({type:'declareAttack', attackerUid:uid, targetUid:c.uid});
+    }
+    return;
+  }
+  if(state.current!==seat || ctx.owner!==seat) return;
+  if(ctx.location==='hand' && isMainPhase()){
+    if(c.type==='monster') pvpnCmd({type:'summon', cardUid:c.uid});
+    else if(c.type==='trap') pvpnMsg(`${c.name}は罠カードなので、手札から直接発動できません。まず伏せてください。`);
+    else pvpnCmd({type:'activateSpell', cardUid:c.uid});
+    return;
+  }
+  if(ctx.location==='field' && isMainPhase()){
+    if(c.type==='monster') pvpnCmd({type:'activateEffect', cardUid:c.uid});
+    return;
+  }
+  if(ctx.location==='field' && state.phase==='battle'){
+    if(c.type!=='monster') return;
+    if(state.firstTurnOfGame) return pvpnMsg('先攻1ターン目は攻撃できません。');
+    if(c.attackedThisTurn) return pvpnMsg('このモンスターは既に攻撃済みです。');
+    if(c.position==='defense') return pvpnMsg('守備表示のモンスターは攻撃できません。');
+    if(!state.players[1-seat].field.some(Boolean)) pvpnCmd({type:'declareAttack', attackerUid:c.uid, targetUid:null});
+    else { state.selection = {mode:'attack-target', attackerUid:c.uid}; state.message = `${c.name}の攻撃対象を選んでください。`; render(); }
+    return;
+  }
+  if(ctx.location==='spellTrap' && (c.faceDown || (c.persistTrap && c.type==='trap' && !c.battleTrap && !c.counterTrap)) && isMainPhase()){
+    pvpnCmd({type:'activateSetCard', slotIdx:ctx.idx}); return;
+  }
+}
+function pvpnDrop(uid, where){
+  const v = PVPN.view; if(!v || v.question || PVPN.end || PVPN.pending || state.current!==v.you || !isMainPhase()) return;
+  const c = state.players[v.you].hand.find(x=>x.uid===uid); if(!c) return;
+  if(where==='field' && c.type==='monster') pvpnCmd({type:'summon', cardUid:uid});
+  else if(where==='st' && c.type!=='monster') pvpnCmd({type:'setSpellTrap', cardUid:uid});
+}
+// 質問（サーバーから「いま答えてほしい」と届いたもの）を、普段のモーダルと同じ見た目で出す
+function pvpnOverlay(){
+  const v = PVPN.view; const out = el('div');
+  if(PVPN.end){
+    const ov = el('div','modal-overlay'); const md = el('div','modal'); md.appendChild(pvpnEnd()); ov.appendChild(md); out.appendChild(ov); return out;
+  }
+  const q = v && v.question;
+  if(q && q.kind!=='waiting' && q.kind!=='gameOver' && q.kind!=='busy'){
+    const ov = el('div','modal-overlay pvn-ov'); const md = el('div','modal'); md.style.maxHeight = '86vh'; md.style.overflowY = 'auto';
+    md.appendChild(pvpnQuestion(q, pvpnCardMap())); ov.appendChild(md); out.appendChild(ov);
+  }
+  return out;
+}
+function pvpnEnd(){
+  const e = el('div','pvn-end'); const m = PVPN.end || {}; const won = m.winner === PVPN.seat;
+  const t = el('div'); t.textContent = m.winner==null ? '引き分け' : (won ? '🎉 あなたの勝ち！' : '😢 あなたの負け…'); t.style.fontWeight = 'bold'; e.appendChild(t);
+  const r = el('div','note'); r.style.margin = '8px 0'; r.textContent = ({disconnect:'相手の接続が切れたまま戻らなかったため', surrender:'降参により', timeout:'制限時間切れにより'}[m.reason]) || (m.reason || ''); e.appendChild(r);
+  e.appendChild(pvpnBtn('メニューに戻る', ()=>pvpnLeave(), 'primary')); return e;
+}
+function pvpnSurrenderAsk(){ showModal('降参しますか？', '降参すると、この試合はあなたの負けになります。', ()=>{ closeModal(); pvpnSend({t:'surrender'}); }); }
+
+// ---------- 質問 ----------
+function pvpnQuestion(q, cm){
+  const w = el('div','pvn-q'); const title = (txt)=>{ const t = el('div','t'); t.textContent = txt; w.appendChild(t); };
+  const text = (txt)=>{ if(!txt) return; const d = el('div'); d.style.margin = '4px 0'; d.textContent = txt; w.appendChild(d); };
+  const nameOf = u=>{ const c = cm[u]; return c ? (c.name + (c.type==='monster' ? `（ATK${c.atk}）` : '')) : u; };
+  const busy = PVPN.pending;
+  const cancelBtn = (lab)=>w.appendChild(pvpnBtn(lab||'やめる', ()=>pvpnAnswer(null), null, busy));
+  switch(q.kind){
+    case 'waiting': title('相手が選んでいます…'); text('少しお待ちください。'); break;
+    case 'busy': title('判定中…'); break;
+    case 'gameOver': title('試合が終わりました'); break;
+    case 'chooseCards': {
+      title(q.title || ({tribute:'生け贄を選んでください', cost:'コストにするカードを選んでください', 'fusion-material':'素材を選んでください', release:'リリースするモンスターを選んでください', fieldPick:'対象のカードを選んでください'})[q.purpose] || 'カードを選んでください');
+      const min = q.min!==undefined ? q.min : q.need, max = q.max!==undefined ? q.max : q.need;
+      if(q.fmUid && cm[q.fmUid]){ const fmc = cm[q.fmUid]; const fr = el('div','pvn-row'); fr.appendChild(pvpnPickCard(fmc, {})); const ft = el('div'); ft.style.cssText = 'flex:1;min-width:0;font-size:13px'; const fn = el('div'); fn.style.fontWeight = 'bold'; fn.textContent = '召喚するモンスター：' + fmc.name; ft.appendChild(fn); const fe = el('div','note'); fe.textContent = (fmc.type==='monster' ? `ATK${fmc.atk} / DEF${fmc.def}　` : '') + (fmc.effect||''); ft.appendChild(fe); fr.appendChild(ft); w.appendChild(fr); }
+      text(`${min===max ? min : min+'〜'+max}枚選ぶ（いま ${PVPN.picks.length}枚）`);
+      const row = el('div','pvn-pickrow');
+      (q.pool||[]).forEach(u=>{ const c = cm[u] || {name:u}; const on = PVPN.picks.includes(u);
+        row.appendChild(pvpnPickCard(c, {pick:on, onClick:()=>{ if(on) PVPN.picks = PVPN.picks.filter(x=>x!==u); else if(PVPN.picks.length<max) PVPN.picks.push(u); render(); }})); });
+      w.appendChild(row);
+      const okc = PVPN.picks.length>=min && PVPN.picks.length<=max;
+      w.appendChild(pvpnBtn('決定', ()=>pvpnAnswer(PVPN.picks.slice()), 'primary', busy || !okc)); cancelBtn(); break; }
+    case 'chooseTarget': {
+      title(q.purpose==='attack' ? '攻撃する相手を選んでください' : '対象を選んでください');
+      const need = q.need || 1; if(q.purpose!=='attack') text(`${need}つ選ぶ（いま ${PVPN.picks.length}）`);
+      const row = el('div','pvn-pickrow');
+      (q.options||[]).forEach(u=>{ const c = cm[u] || {name:u}; const on = PVPN.picks.includes(u);
+        row.appendChild(pvpnPickCard(c, {pick:on, onClick:()=>{
+          if(q.purpose==='attack'){ pvpnAnswer(u); return; }
+          if(on) PVPN.picks = PVPN.picks.filter(x=>x!==u); else if(PVPN.picks.length<need) PVPN.picks.push(u); render(); }})); });
+      w.appendChild(row);
+      if(q.purpose!=='attack') w.appendChild(pvpnBtn('決定', ()=>pvpnAnswer(need===1 ? PVPN.picks[0] : PVPN.picks.slice()), 'primary', busy || PVPN.picks.length!==need));
+      cancelBtn(); break; }
+    case 'chooseOption': {
+      title(q.title || ({fxMenu:'どの効果を使いますか？', trapMenu:'発動する罠を選んでください', fusionMonster:'召喚するモンスターを選んでください', attackChoice:'攻撃方法を選ぶ'})[q.purpose] || '選んでください');
+      (q.options||[]).forEach((o,i)=>w.appendChild(pvpnBtn(o, ()=>pvpnAnswer(i), 'primary', busy)));
+      if(['trapMenu','fxMenu','fusionMonster','attrMonster','attrPick','duelRef'].includes(q.purpose)){ const r = el('div'); w.appendChild(r); cancelBtn(); }
+      break; }
+    case 'yesNo': {
+      title(q.title || (q.purpose==='activate' ? '発動しますか？' : '選んでください'));
+      text(q.text || q.body || '');
+      if(q.cardUid && cm[q.cardUid]){ const ac = cm[q.cardUid]; const ar = el('div','pvn-row'); ar.appendChild(pvpnPickCard(ac, {})); const at = el('div'); at.style.cssText = 'flex:1;min-width:0;font-size:13px'; const an = el('div'); an.style.fontWeight = 'bold'; an.textContent = ac.name; at.appendChild(an); const ae = el('div','note'); ae.textContent = (ac.type==='monster' ? `ATK${ac.atk} / DEF${ac.def}　` : '') + (ac.effect||''); at.appendChild(ae); ar.appendChild(at); w.appendChild(ar); }
+      w.appendChild(pvpnBtn('はい', ()=>pvpnAnswer(true), 'primary', busy)); w.appendChild(pvpnBtn('いいえ', ()=>pvpnAnswer(false), null, busy));
+      if(q.canFree) w.appendChild(pvpnBtn('自由宣言で発動', ()=>pvpnAnswer('free'), null, busy));
+      break; }
+    case 'acknowledge': {
+      title(q.title || (q.purpose==='declarationResult' ? (q.valid ? '宣言は通りました' : '宣言は通りませんでした') : 'お知らせ'));
+      text(q.body || ''); text(q.reasoning || ''); if(q.rebuttal) text('反論：' + q.rebuttal);
+      w.appendChild(pvpnBtn('OK', ()=>pvpnAnswer(true), 'primary', busy)); break; }
+    case 'battleTrap': {
+      title('攻撃を受けます。罠を発動しますか？');
+      (q.traps||[]).forEach(t=>w.appendChild(pvpnBtn('発動：' + t.name, ()=>pvpnAnswer(t.uid), 'primary', busy)));
+      if(q.canFreeDefend) w.appendChild(pvpnBtn('自由宣言で切り抜ける', ()=>pvpnAnswer('free'), null, busy));
+      w.appendChild(pvpnBtn('何もしない', ()=>pvpnAnswer(null), null, busy)); break; }
+    case 'declaration': {
+      title(q.title || '宣言');
+      if(q.scene) text(q.scene);
+      if(q.error){ const e = el('div','err'); e.textContent = q.error; w.appendChild(e); }
+      const ta = el('textarea'); ta.value = PVPN.decl.text; ta.maxLength = q.textMax || 200; ta.placeholder = '宣言文を入力（その場の雰囲気を含めてOK）'; ta.oninput = ()=>{ PVPN.decl.text = ta.value; }; w.appendChild(ta);
+      const sel = el('select'); (q.allowedEffects||[]).forEach(k=>{ const o = el('option'); o.value = k; o.textContent = EFFECT_LABELS[k] || k; if(k===PVPN.decl.eff) o.selected = true; sel.appendChild(o); });
+      sel.onchange = ()=>{ PVPN.decl.eff = sel.value; render(); }; w.appendChild(sel);
+      if((q.needsValue||[]).includes(PVPN.decl.eff)){ const vi = el('input'); vi.type = 'number'; vi.min = 1; vi.max = q.valueMax || 9999; vi.placeholder = '数値（1〜' + (q.valueMax||9999) + '）'; vi.value = PVPN.decl.val; vi.oninput = ()=>{ PVPN.decl.val = vi.value; }; w.appendChild(vi); }
+      if(q.left) text('残り宣言回数：' + JSON.stringify(q.left));
+      w.appendChild(pvpnBtn('宣言する', ()=>pvpnAnswer({text:PVPN.decl.text, effectType:PVPN.decl.eff, value:PVPN.decl.val}), 'primary', busy));
+      cancelBtn('やめる'); break; }
+    case 'response': {
+      title(`${q.declarer}が宣言しました`);
+      text(`カード：${q.cardName}` + (q.targetName ? ` → ${q.targetName}` : '')); text(`効果：${q.effectLabel}` + (q.value ? `（${q.value}）` : ''));
+      text('宣言文：「' + (q.declaration || '') + '」');
+      w.appendChild(pvpnBtn('通す', ()=>pvpnAnswer({objected:false}), 'primary', busy));
+      if(q.objLeft>0){
+        const ta = el('textarea'); ta.value = PVPN.resp.text; ta.maxLength = q.textMax || 200; ta.placeholder = '異議を唱える理由（反論文）'; ta.oninput = ()=>{ PVPN.resp.text = ta.value; }; w.appendChild(ta);
+        w.appendChild(pvpnBtn('異議を唱える（残り' + q.objLeft + '回）', ()=>pvpnAnswer({objected:true, rebuttal:PVPN.resp.text}), null, busy));
+      }
+      break; }
+    default: title('この操作は2人対戦ではまだ対応していません'); text('時間が経つと自動で進みます。');
+  }
+  return w;
+}
+// PVPN-CLIENT-END
+
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -6778,11 +7252,12 @@ function renderModeSelect(){
   add('ステージモードで遊ぶ（ラッシュデュエル）', stage('rush'), true);
   add('ステージモードで遊ぶ（スタンダードデュエル）', stage('standard'), true);
   add('対戦モードで遊ぶ（ラッシュデュエル・準備中）', null);
-  add('対戦モードで遊ぶ（スタンダードデュエル・準備中）', null);
+  add('🌐 2人対戦（オンライン・スタンダードデュエル）', ()=>{ setRule('standard'); pvpnOpen(); }, true);
   add('🃏 デッキ編集（ラッシュデュエル ※デッキは20〜30枚）', deck('rush'));
   add('🃏 デッキ編集（スタンダードデュエル ※デッキは40〜50枚）', deck('standard'));
   add('📖 図鑑（カード・プレイヤー・敵CPU・敵デッキ）', ()=>{ state.mode='zukan'; render(); });
   add('📘 ルール説明（遊び方・召喚・バトルなど）', ()=>{ state.mode='rules'; render(); });
+  add('⚙ 設定（AI判定の方式・ブラウザ内AIの読み込みなど）', ()=>openAiSettingsModal());
   add('🛠 デバッグ対戦（カード効果・固定ルートの確認用）', ()=>{ setRule('standard'); state.mode='campaign'; state.campaignScreen='debugSetup'; render(); });
   return wrap;
 }
@@ -7956,7 +8431,7 @@ function wrapZoneWithLp(zoneEl, player, side, isActive, ownerIdx){
 }
 
 function renderZone(player, ownerIdx){
-  const isOpponent = ownerIdx !== state.current;
+  const isOpponent = state.pvpnet ? ownerIdx !== state.pvpSeat : ownerIdx !== state.current;
   const zone = el('div','player-zone'+(isOpponent?' opponent':''));
   const title = el('div','zone-title');
   const gySpan = el('span');
@@ -8096,7 +8571,7 @@ function renderCard(c, ctx){
     } else {
       card.textContent = '伏せカード';
     }
-    const canReveal = state.cpu ? (ctx.owner===0) : (ctx.owner===state.current);
+    const canReveal = state.pvpnet ? (ctx.owner===state.pvpSeat) : (state.cpu ? (ctx.owner===0) : (ctx.owner===state.current));
     if(canReveal){
       const info = el('div','info-btn');
       info.innerHTML = '&#9432;';
@@ -8212,6 +8687,7 @@ function applySelectionStyle(cardEl, c, ctx){
 }
 
 function onCardClick(c, ctx){
+  if(state.pvpnet) return pvpnCardClick(c, ctx);
   if(state.selection && state.selection.mode==='attack-target' && (state.phase!=='battle' || (ctx.location==='field' && ctx.owner===state.current))) state.selection = null; // 前のバトルの「攻撃対象を選ぶ」が残っていると、モンスター効果などのクリックが無視されてしまう
   const sel = state.selection;
 
@@ -8237,7 +8713,7 @@ function onCardClick(c, ctx){
       const attackerUid = sel.attackerUid;
       const targetUid = c.uid;
       state.selection = null;
-      if(aiConfigured() && FREE_DECL_WHEN.attack){
+      if(freeDeclOk() && FREE_DECL_WHEN.attack){
         offerAttackChoice(attackerUid, targetUid);
       } else {
         declareAttack(attackerUid, targetUid);
@@ -8361,6 +8837,7 @@ function onCardClick(c, ctx){
 
 function handleDropOnField(uid){
   if(!uid) return;
+  if(state.pvpnet) return pvpnDrop(uid, 'field');
   const p = me();
   const card = p.hand.find(c=>c.uid===uid);
   if(!card || card.type!=='monster') return;
@@ -8369,6 +8846,7 @@ function handleDropOnField(uid){
 
 function handleDropOnSpellTrap(uid){
   if(!uid) return;
+  if(state.pvpnet) return pvpnDrop(uid, 'st');
   const p = me();
   const card = p.hand.find(c=>c.uid===uid);
   if(!card || card.type==='monster') return;
@@ -8755,16 +9233,18 @@ function activateSetCard(idx){
   render();
 }
 
-function openHumanTrapMenu(){
-  const traps = state.players[0].spellTrap.filter(c=>c && c.faceDown);
+function openHumanTrapMenu(ownerIdx){
+  ownerIdx = ownerIdx||0;
+  const traps = state.players[ownerIdx].spellTrap.filter(c=>c && c.faceDown);
   if(traps.length===0) return;
-  state.modal = {title:'発動する罠を選んでください', trapMenu:{traps}};
+  state.modal = {title:'発動する罠を選んでください', trapMenu:{traps, ownerIdx}};
   render();
 }
 
-function chooseInterjectTrap(trapUid){
+function chooseInterjectTrap(trapUid, ownerIdx){
+  ownerIdx = ownerIdx||0;
   const savedCurrent = state.current;
-  const p = state.players[0];
+  const p = state.players[ownerIdx];
   const idx = p.spellTrap.findIndex(c=>c && c.uid===trapUid);
   const trap = p.spellTrap[idx];
   showActivationCutIn(trap, true);
@@ -8773,7 +9253,7 @@ function chooseInterjectTrap(trapUid){
   state.modal = null;
 
   if(trap.effectType && trap.effectType!=='none'){
-    state.current = 0;
+    state.current = ownerIdx;
     state.interjectRestore = savedCurrent;
     startEffectTargeting(trap);
   } else {
@@ -9862,6 +10342,7 @@ function applySetDestroy(card, target, targetOwner){
 }
 
 function setSpellTrap(card){
+  if(state.pvpnet){ pvpnCmd({type:'setSpellTrap', cardUid:card.uid}); return; }
   const p = me();
   const slotIdx = p.spellTrap.findIndex(s=>s===null);
   if(slotIdx===-1){
@@ -9880,6 +10361,7 @@ function setSpellTrap(card){
   setTimeout(()=>{ if(state.lastPlaced===card.uid) state.lastPlaced=null; }, 700);
 }
 
+function freeDeclOk(){ return !!state.pvp || aiConfigured(); } // 対戦モード(state.pvp)は、AIなし(ルール判定＋ダイス)でも自由宣言を使える
 function aiConfigured(){
   if(state.aiConfig.skipJudge) return true; // 動作確認用: AI判定をスキップして、応答・判定を手動で行う（APIキー不要）
   if(state.aiConfig.enabled===false) return false;
@@ -10159,7 +10641,7 @@ function declareAttackCore(attackerUid, targetUid){
   }
 
   const wouldBeDestroyed = !!(attackerCard && targetCard && (targetCard.position==='defense' ? attackerCard.atk > targetCard.def : attackerCard.atk >= targetCard.atk));
-  const canFreeDefend = FREE_DECL_WHEN.battleDefend && aiConfigured() && wouldBeDestroyed && fdLeft(defenderIdx).declare>0;
+  const canFreeDefend = FREE_DECL_WHEN.battleDefend && freeDeclOk() && wouldBeDestroyed && fdLeft(defenderIdx).declare>0;
   if(availableTraps.length===0 && !canFreeDefend){
     resolveAttack(attackerUid, targetUid, null);
     return;
@@ -10531,6 +11013,11 @@ function resolveAttackCore0(attackerUid, targetUid, battleEffect, battleEffectNa
 
   if(battleEffect==='reflectDestroy'){
     const aIdx = me().field.findIndex(c=>c && c.uid===attackerUid);
+    if(aIdx>=0 && attacker.effectProof && !attacker.effectNegated){
+      fxOnCard(attackerUid, 'fx-activate');
+      state.message = `${foe().name}が${battleEffectName}を発動！ しかし、${attacker.name}は効果では破壊されないため、跳ね返しは効かなかった。`;
+      checkGameOver(); render(); return;
+    }
     if(aIdx>=0 && !(attacker.effectProof && !attacker.effectNegated) && trySubstituteDestroy(state.current, attacker, 'effect')){
       state.message = `${foe().name}が${battleEffectName}を発動！ しかし、${attacker.name}は破壊を回避した。（${state.message}）`;
       checkGameOver(); render(); return;
@@ -12891,7 +13378,7 @@ function triggerGameOver(winnerIdx, reasonText){
   }
   state.modal = {
     title:'決着',
-    gameOver:{winnerName: state.players[winnerIdx].name, reasonText}
+    gameOver:{winnerName: state.players[winnerIdx].name, winnerIdx, reasonText}
   };
 }
 
@@ -12899,6 +13386,7 @@ function togglePosition(uidHint){
 }
 
 function advancePhase(){
+  if(state.pvpnet){ if(PVPN.view && !PVPN.view.question && state.current===state.pvpSeat) pvpnCmd({type:state.phase==='end'?'endTurn':'advancePhase'}); return; }
   if(state.selection && state.selection.mode==='attack-target') state.selection = null;
   const order = ['draw','main1','battle','main2','end'];
   const idx = order.indexOf(state.phase);
@@ -13193,6 +13681,322 @@ function ctrlAddChar(ctrl, idx){
 function ctrlPlaceholders(ctrl){
   [['魔法/罠を伏せる'],['表示形式を変更'],['シンクロ召喚'],['融合召喚']].forEach(([lab])=>{ const b = el('button'); b.textContent = lab; b.disabled = true; ctrl.appendChild(b); });
 }
+// ==================== 対戦モード用：コマンド入口・質問・ビュー（第1段階） ====================
+// 「やりたいこと(コマンド)」を受けて実行し、「いま答えてほしい質問」と「その人に見える状態(ビュー)」を返す入口。
+// 一人プレイの画面操作は今までどおり（この入口を通らない）。サーバー版・自動テストはここを通す。
+const ENGINE_API = 1;
+function engineCardView(c){
+  if(!c) return null;
+  const o = {}; ['uid','id','name','type','atk','def','cost','position','faceDown','attackedThisTurn','rarity','attribute','race','effectType'].forEach(k=>{ if(c[k]!==undefined) o[k]=c[k]; });
+  return o;
+}
+function engineView(idx){
+  const pl = (p,i)=>{
+    const open = {name:p.name, deckKey:p.deckKey||null, lp:p.lp, deckCount:p.deck.length, handCount:p.hand.length, extraDeckCount:p.extraDeck.length,
+      field:p.field.map(engineCardView), graveyard:p.graveyard.map(engineCardView), banished:p.banished.map(engineCardView), normalSummonUsed:!!p.normalSummonUsed};
+    if(i===idx){ open.hand = p.hand.map(engineCardView); open.extraDeck = p.extraDeck.map(engineCardView); open.spellTrap = p.spellTrap.map(engineCardView); }
+    else { open.spellTrap = p.spellTrap.map(c=> c ? (c.faceDown ? {uid:c.uid, faceDown:true} : engineCardView(c)) : null); } // 相手の伏せカードは「ある」ことだけ
+    return open;
+  };
+  return {api:ENGINE_API, you:idx, current:state.current, phase:state.phase, turnCount:state.turnCount, gameOver:!!state.gameOver, message:state.message||'', firstTurnOfGame:!!state.firstTurnOfGame, players:state.players.map(pl), question:(()=>{ const q=engineQuestion(); if(!q) return null; if(q.to!==undefined && q.to!==idx) return {kind:'waiting', to:q.to}; const ids=[].concat(q.pool||[], q.fmUid?[q.fmUid]:[], (q.kind==='yesNo' && q.cardUid)?[q.cardUid]:[], (q.options&&typeof q.options[0]==='string')?[]:(q.options||[])); if(ids.length){ const cards={}; state.players.forEach((P,pi)=>{ [P.hand,P.deck,P.graveyard,P.banished,P.extraDeck,P.field,P.spellTrap].forEach(z=>z.forEach(c=>{ if(c && ids.includes(c.uid)) cards[c.uid] = (pi!==idx && c.faceDown) ? {uid:c.uid, faceDown:true} : engineCardView(c); })); }); return Object.assign({}, q, {poolCards:cards}); } return q; })()};
+}
+function engineQuestion(){
+  const sel = state.selection, m = state.modal;
+  if(sel){
+    if(sel.mode==='summon-tribute'){ const ps = sel.tribBoth ? state.players : [tribOwner(sel)]; return {kind:'chooseCards', to:state.current, purpose:'tribute', cardUid:sel.card.uid, need:sel.need, chosen:sel.chosen.slice(), pool:[].concat(...ps.map(p=>p.field.filter(Boolean).map(c=>c.uid)))}; }
+    if(sel.mode==='attack-target') return {kind:'chooseTarget', to:state.current, purpose:'attack', attackerUid:sel.attackerUid, options:foe().field.filter(Boolean).map(c=>c.uid)};
+    if(sel.mode==='effect-target'){
+      const pool = [];
+      sel.targetOwners.forEach(oi=>state.players[oi].field.forEach(c=>{ if(c && engineTargetOk(c, sel.card)) pool.push(c.uid); }));
+      return {kind:'chooseTarget', to:state.current, purpose:'effect-target', cardUid:sel.card.uid, need:sel.needCount, chosen:sel.chosen.slice(), options:pool};
+    }
+    if(sel.mode==='effect-target-set'){
+      const pool = state.players[sel.targetOwner].spellTrap.filter(c=>c && setTgtOk(sel.card, c)).map(c=>c.uid);
+      return {kind:'chooseTarget', to:state.current, purpose:'effect-target-set', cardUid:sel.card.uid, need:sel.needCount, chosen:sel.chosen.slice(), options:pool};
+    }
+    return {kind:'chooseTarget', to:state.current, purpose:sel.mode, supported:false};
+  }
+  if(m){
+    if(m.gameOver || m.campaignResult){ const g = m.gameOver || {}; return {kind:'gameOver', winnerIdx:(g.winnerIdx!==undefined?g.winnerIdx:null), winnerName:g.winnerName||null, reason:g.reasonText?engineText(g.reasonText):null}; }
+    if(m.fusionSelect){
+      const fs=m.fusionSelect, card=fs.card, idx=fs.idx, from=fusionFromOf(card), opts=fusionOptions(card, idx);
+      if(from!=='fieldAll' && fs.stage==='monster' && opts.length===1 && !fs.skipped){ fs.skipped=true; fs.fmUid=opts[0].fm.uid; fs.stage='material'; fs.chosen=[]; }
+      const sel = fs.stage==='material' ? opts.find(o=>o.fm.uid===fs.fmUid) : null;
+      if(fs.stage==='material' && !sel){ fs.stage='monster'; fs.chosen=[]; }
+      if(fs.stage==='monster') return {kind:'chooseOption', to:idx, purpose:'fusionMonster', title:m.title||'', options:opts.map(o=>o.fm.name), optionUids:opts.map(o=>o.fm.uid), noMaterial:(from==='fieldAll')};
+      const fm=sel.fm, sy=!!card.synchro, vars=fusionVariants(fm, sy), allSlots=vars.flat();
+      const cands = fusionPool(card, idx, from, true).filter(e=>allSlots.some(s=>fusionSlotMatches(s, e.c, e.anyOpp ? 'field' : e.zone)));
+      return {kind:'chooseCards', to:idx, purpose:'fusion-material', fmUid:fm.uid, min:fusionMinLen(fm, sy), max:vars[vars.length-1].length, chosen:fs.chosen.slice(), pool:cands.map(e=>e.c.uid), poolInfo:cands.map(e=>({uid:e.c.uid, zone:e.zone}))};
+    }
+    if(m.attrChange){
+      const ac=m.attrChange;
+      if(ac.stage==='monster'){ const ms=state.players[ac.idx].field.filter(x=>x && x.type==='monster'); return {kind:'chooseOption', to:ac.idx, purpose:'attrMonster', title:m.title||'', options:ms.map(x=>`${x.name}（属性: ${x.attribute||'なし'} / ATK${x.atk}）`), optionUids:ms.map(x=>x.uid)}; }
+      const tg=state.players[ac.idx].field.find(x=>x && x.uid===ac.uid);
+      return {kind:'chooseOption', to:ac.idx, purpose:'attrPick', title:(tg?tg.name:'')+'の新しい属性を選んでください', options:CHANGE_ATTRS.map(a=>a+'属性'+((tg&&tg.attribute===a)?'（現在）':''))};
+    }
+    if(m.releaseCost){ const rc=m.releaseCost; return {kind:'chooseCards', to:rc.ownerIdx, purpose:'release', cardUid:rc.card.uid, need:rc.need, chosen:rc.chosen.slice(), pool:releaseCandidates(rc.card, rc.ownerIdx).map(c=>c.uid), title:releaseCostText(rc.card)}; }
+    if(m.fieldPick){ const fp=m.fieldPick; return {kind:'chooseCards', to:fp.casterIdx, purpose:'fieldPick', cardUid:fp.card.uid, need:fp.need, chosen:fp.chosen.map(i=>fp.pool[i].card.uid), pool:fp.pool.map(t=>t.card.uid)}; }
+    if(m.duelRefPick){ const dp=m.duelRefPick, hs=state.players[dp.userIdx].hand.filter(h=>dp.refs.includes(h.uid)); return {kind:'chooseOption', to:dp.userIdx, purpose:'duelRef', title:m.title||'', options:hs.map(h=>`${h.name}（コスト${h.cost}・${h.attribute||'無'}属性）`), optionUids:hs.map(h=>h.uid)}; }
+    if(m.banishPick){ const bp=m.banishPick, own=state.players[bp.ownerIdx], src=own.field.find(x=>x && x.uid===bp.cardUid); const gn=String(src?src.substituteName||'':'').split('|').filter(Boolean); const ms=src?own.graveyard.filter(x=>x && x.type==='monster' && (!gn.length || gn.some(n=>nameOf(x).includes(n)))):[]; return {kind:'chooseOption', to:bp.ownerIdx, purpose:'banishPick', title:m.title||'墓地から除外するモンスターを選んでください', options:ms.map(x=>`${x.name}（ATK${x.atk} / DEF${x.def}）を除外`), optionUids:ms.map(x=>x.uid)}; }
+    if(m.substPick){ const sp=m.substPick, own=state.players[sp.ownerIdx], src=own.field.find(x=>x && x.uid===sp.cardUid); const ms=src?own.field.filter(x=>x && x.uid!==src.uid && x.type==='monster' && (!src.substituteRace || x.race===src.substituteRace) && (!src.substituteAttribute || x.attribute===src.substituteAttribute) && (!src.substituteName || nameOf(x).includes(src.substituteName))):[]; return {kind:'chooseOption', to:sp.ownerIdx, purpose:'substPick', title:m.title||'身代わりにリリースするモンスターを選んでください', options:ms.map(x=>`${x.name}（ATK${x.atk} / DEF${x.def}）をリリース`), optionUids:ms.map(x=>x.uid)}; }
+    if(Array.isArray(m.peekList)) return {kind:'acknowledge', purpose:'peek', to:state.current, title:m.title||'相手の伏せカード', body:m.peekList.length ? m.peekList.map(c=>`${c.name}（${c.type}）`).join('、') : '相手に伏せカードはありません。'};
+    if(m.aiThinking) return {kind:'busy', to:(state.cpu?0:state.current), purpose:'judging'};
+    if(m.freeDeclare){
+      const fd=m.freeDeclare, di=(fd.declarerIdx!=null ? fd.declarerIdx : (state.cpu?0:state.current));
+      if(fd.loading) return {kind:'busy', to:di, purpose:'judging'};
+      if(fd.result) return {kind:'acknowledge', purpose:'declarationResult', to:di, title:m.title||'', valid:!!fd.result.valid, reasoning:engineText(fd.result.reasoning)};
+      return {kind:'declaration', to:di, title:m.title||'', actor:engineCardView(fd.actorCard), target:fd.targetCard?engineCardView(fd.targetCard):null, scene:fd.scene||'', allowedEffects:fd.allowedEffects.slice(), needsValue:fd.allowedEffects.filter(t=>NEEDS_VALUE[t]), valueMax:FREE_DECL_VALUE_MAX, textMax:FREE_DECL_TEXT_MAX, timeLimit:FREE_DECL_TIME_LIMIT, error:fd.error||null, left:fdLeft(di)};
+    }
+    if(m.skipFlow){
+      const sf=m.skipFlow;
+      if(sf.stage==='respond' || sf.stage==='rebut') return {kind:'response', to:1-sf.declarerIdx, declarer:sf.declarerName, cardName:sf.cardName, targetName:sf.targetName||'', effectLabel:sf.effectLabel, value:sf.value||null, declaration:sf.declaration, objLeft:sf.objLeft, textMax:FREE_DECL_TEXT_MAX, timeLimit:FREE_DECL_TIME_LIMIT};
+      if(sf.stage==='notice') return {kind:'acknowledge', purpose:'objectionNotice', to:sf.declarerIdx, title:sf.opponentName+'が異議を唱えた！', rebuttal:sf.rebuttal||''};
+      return {kind:'other', to:state.current, title:m.title||'', supported:false};
+    }
+    if(m.battleChoice){ const bc=m.battleChoice; return {kind:'battleTrap', to:bc.defenderIdx, attackerUid:bc.attackerUid, targetUid:bc.targetUid, traps:bc.traps.map(t=>({uid:t.uid,name:t.name,effect:t.effect})), canFreeDefend:!!bc.canFreeDefend}; }
+    if(m.aceNegatePrompt){ const ap=m.aceNegatePrompt; return {kind:'yesNo', to:(ap.toIdx!==undefined?ap.toIdx:1-state.current), purpose:'aceNegate', title:m.title||'', text:ap.customText||`${ap.what}に対して、${ap.aceName}のエース効果（${ap.scopeLabel}を無効化／1ターンに1回）を使いますか？`, custom:!!ap.custom}; }
+    if(m.trapMenu) return {kind:'chooseOption', to:(m.trapMenu.ownerIdx||0), purpose:'trapMenu', title:'発動する罠を選んでください', options:m.trapMenu.traps.map(t=>t.name)};
+    if(m.attackChoice) return {kind:'chooseOption', to:state.current, purpose:'attackChoice', title:'攻撃方法を選ぶ', options:['通常通り攻撃する','自由宣言で攻撃する']};
+    if(m.graveSelect) return {kind:'chooseCards', to:m.graveSelect.casterIdx, purpose:'pick-'+(m.graveSelect.kind||'grave'), cardUid:m.graveSelect.card.uid, need:m.graveSelect.need, chosen:m.graveSelect.chosen.slice(), pool:m.graveSelect.pool.map(c=>c.uid), poolCards:m.graveSelect.pool.map(engineCardView)};
+    if(m.discardCost) return {kind:'chooseCards', to:m.discardCost.ownerIdx, purpose:'cost', cardUid:m.discardCost.card.uid, costType:m.discardCost.costType||null, need:m.discardCost.need, chosen:m.discardCost.chosen.slice(), pool:costPool(m.discardCost.card, m.discardCost.ownerIdx).map(c=>c.uid)};
+    if(m.activateChoice) return {kind:'yesNo', to:state.current, purpose:'activate', cardUid:m.activateChoice.card.uid, fromHand:!!m.activateChoice.fromHand, canFree:!!(freeDeclOk() && FREE_DECL_WHEN.activate && fdLeft(state.current).declare>0)};
+    if(m.fxMenu) return {kind:'chooseOption', to:state.current, purpose:'fxMenu', title:'どの効果を使いますか？', options:(m.fxMenu.opts||[]).map(o=>o.label)};
+    if(m.choices && m.choices.length) return {kind:'chooseOption', to:state.current, title:m.title||'', options:m.choices.map(c=>c.label)};
+    if(m.confirmOnly && !m.graveyard && !m.detailCard) return {kind:'acknowledge', to:state.current, title:m.title||'', body:m.body||''};
+    if(typeof m.onConfirm==='function' && Object.keys(m).every(k=>['title','body','onConfirm','onCancel','cancelLabel','okLabel'].includes(k))) return {kind:'yesNo', to:state.current, purpose:'confirm', title:m.title||'', body:m.body||'', okLabel:m.okLabel||'はい', cancelLabel:m.cancelLabel||'いいえ'};
+    return {kind:'other', to:state.current, title:m.title||'', supported:false};
+  }
+  return null;
+}
+function engineSig(){ return state.turnCount+'|'+state.current+'|'+state.phase+'|'+state.players.map(p=>[p.lp,p.hand.length,p.deck.length,p.graveyard.length,p.field.map(c=>c?c.uid+c.position+c.atk:'-').join(','),p.spellTrap.map(c=>c?c.uid:'-').join(',')].join(':')).join('/')+'|'+(state.selection?state.selection.mode:'')+'|'+(state.modal?(state.modal.title||'m'):''); }
+function engineText(s){ return String(s==null?'':s).replace(/<br\s*\/?>/gi,'\n').replace(/<[^>]*>/g,''); }
+// 効果の対象にできるモンスターか（画面のクリック処理と同じ条件）
+function engineTargetOk(c, card){
+  return tgtOk(c, card) && (!card.targetAttribute || c.attribute===card.targetAttribute) && (!card.targetRace || c.race===card.targetRace) && (!card.targetCardId || idIs(c, card.targetCardId)) && (card.targetCost==null || c.cost===card.targetCost) && costRangeOk(c, card);
+}
+// 攻撃できるかの検査（画面のクリック処理と同じ条件）。できなければ理由の文を返す
+function engineAttackCheck(a, targetUid){
+  if(state.firstTurnOfGame) return '先攻1ターン目は攻撃できません';
+  if(a.attackedThisTurn) return 'このモンスターは既に攻撃済みです';
+  if(a.position==='defense') return '守備表示のモンスターは攻撃できません';
+  if(cantAttack(a) || state.lockAttackTurn===state.turnCount) return 'このモンスターは攻撃できません';
+  const fm = foe().field.filter(x=>x);
+  if(targetUid){ if(!fm.some(x=>x.uid===targetUid)) return '攻撃対象がいません'; }
+  else if(fm.length>0 && !(a.directAttack && !a.effectNegated && (!a.reqTributeId || a.tributeConditionMet))) return '相手モンスターがいるので直接攻撃できません';
+  return null;
+}
+function applyCommand(cmd){
+  const fail = e=>({ok:false, error:e, question:engineQuestion(), message:state.message});
+  try{
+    if(!cmd || !cmd.type) return fail('コマンドがありません');
+    if(state.gameOver) return fail('試合は終了しています');
+    if(typeof fxBusy!=='undefined' && fxBusy) return fail('演出中です。少し待ってください');
+    const q0 = engineQuestion();
+    if(cmd.type==='answer'){ const who = (q0 && q0.to!==undefined) ? q0.to : state.current; if(cmd.by!==undefined && cmd.by!==who) return fail('あなたが答える質問ではありません'); }
+    else if(cmd.by!==undefined && cmd.by!==state.current) return fail('あなたの番ではありません');
+    if(q0 && cmd.type!=='answer') return fail('先に質問に答えてください');
+    const before = engineSig();
+    const p = me();
+    switch(cmd.type){
+      case 'summon': {
+        const c = p.hand.find(x=>x.uid===cmd.cardUid); if(!c || c.type!=='monster') return fail('手札にそのモンスターがありません');
+        if(!isMainPhase()) return fail('メインフェイズではありません');
+        startSummonNormal(c);
+        if(!state.selection && !engineQuestion() && p.hand.includes(c)) return fail(state.message || '召喚できません');
+        if(state.selection && state.selection.mode==='summon-tribute' && Array.isArray(cmd.tributeUids)){
+          const sel = state.selection; sel.chosen = cmd.tributeUids.filter(u=>tribFind(sel,u));
+          if(tribSelOk(sel)) confirmTributeSummon(); else { state.selection = null; return fail('生け贄が足りません'); }
+        }
+        break; }
+      case 'setSpellTrap': {
+        const c = p.hand.find(x=>x.uid===cmd.cardUid); if(!c || (c.type!=='spell' && c.type!=='trap')) return fail('手札にその魔法・罠がありません');
+        if(!isMainPhase()) return fail('メインフェイズではありません');
+        setSpellTrap(c); break; }
+      case 'declareAttack': {
+        if(state.phase!=='battle') return fail('バトルフェイズではありません');
+        const a = p.field.find(x=>x && x.uid===cmd.attackerUid); if(!a) return fail('攻撃するモンスターがいません');
+        const af = engineAttackCheck(a, cmd.targetUid||null); if(af) return fail(af);
+        declareAttack(cmd.attackerUid, cmd.targetUid||null); break; }
+      case 'activateSpell': {
+        const c = p.hand.find(x=>x.uid===cmd.cardUid); if(!c || c.type!=='spell') return fail('手札にその魔法がありません');
+        if(!isMainPhase()) return fail('メインフェイズではありません');
+        activateFromHand(c); if(!engineQuestion()) return fail(state.message||'発動できません'); break; }
+      case 'activateSetCard': {
+        const i = +cmd.slotIdx; const c = p.spellTrap[i]; if(!c || !c.faceDown) return fail('その伏せカードはありません');
+        if(!isMainPhase()) return fail('メインフェイズではありません');
+        activateSetCard(i); if(!engineQuestion()) return fail(state.message||'発動できません'); break; }
+      case 'activateEffect': {
+        const m = p.field.find(x=>x && x.uid===cmd.cardUid); if(!m || m.type!=='monster') return fail('そのモンスターはいません');
+        if(!isMainPhase()) return fail('メインフェイズではありません');
+        onCardClick(m, {location:'field', owner:state.current}); if(!engineQuestion() && engineSig()===before) return fail('発動できる効果がありません'); break; }
+      case 'fusionSummon': case 'synchroSummon': {
+        if(!isMainPhase()) return fail('メインフェイズではありません');
+        if(cmd.type==='fusionSummon') startFreeFusion(state.current); else startSynchro(state.current);
+        if(!engineQuestion()) return fail(state.message||'召喚できません'); break; }
+      case 'changePosition': {
+        const m = p.field.find(x=>x && x.uid===cmd.cardUid); if(!m) return fail('そのモンスターはいません');
+        if(state.phase!=='main1') return fail('メインフェイズ1ではありません');
+        if(m.attackedThisTurn) return fail('攻撃済みのモンスターは表示形式を変えられません');
+        m.position = m.position==='defense' ? 'attack' : 'defense';
+        state.message = `${m.name}を${m.position==='defense'?'守備':'攻撃'}表示にした。`; render(); break; }
+      case 'advancePhase': advancePhase(); break;
+      case 'endTurn': endTurn(); break;
+      case 'answer': {
+        if(!q0) return fail('いま答える質問はありません');
+        if(q0.kind==='chooseCards' && String(q0.purpose).startsWith('pick-')){
+          const gs = state.modal.graveSelect;
+          if(cmd.choice===null){ cancelEffectActivation(gs.card, gs.casterIdx); }
+          else { const ch = [...new Set(cmd.choice||[])]; if(ch.length!==q0.need || !ch.every(u=>q0.pool.includes(u))) return fail('カードは '+q0.need+' 枚、選べる中から選んでください'); gs.chosen = ch; confirmGraveSelect(); } }
+        else if(q0.kind==='chooseCards' && q0.purpose==='cost'){
+          const dc = state.modal.discardCost;
+          if(cmd.choice===null){ state.modal = dc.card._fusBack || null; render(); }
+          else { const ch = [...new Set(cmd.choice||[])]; if(ch.length!==q0.need || !ch.every(u=>q0.pool.includes(u))) return fail('コストは '+q0.need+' 枚、選べる中から選んでください'); dc.chosen = ch; confirmDiscardCost(); } }
+        else if(q0.kind==='acknowledge' && q0.purpose!=='declarationResult' && q0.purpose!=='objectionNotice' && q0.purpose!=='peek'){ const cb = state.modal.onClose, rt = state.modal.returnTo; state.modal = rt || null; render(); if(cb) cb(); }
+        else if(q0.kind==='chooseOption' && q0.purpose==='fusionMonster'){
+          const fs = state.modal.fusionSelect;
+          if(cmd.choice===null){ cancelFusion(fs); }
+          else { const o = fusionOptions(fs.card, fs.idx)[+cmd.choice]; if(!o) return fail('選択肢がありません');
+            if(fusionFromOf(fs.card)==='fieldAll'){ state.modal = null; doFusion(fs.card, fs.idx, o.fm, []); }
+            else { fs.fmUid = o.fm.uid; fs.stage = 'material'; fs.chosen = []; render(); } } }
+        else if(q0.kind==='chooseCards' && q0.purpose==='fusion-material'){
+          const fs = state.modal.fusionSelect;
+          if(cmd.choice===null){ cancelFusion(fs); }
+          else {
+            const ch = [...new Set(cmd.choice||[])];
+            if(ch.length<q0.min || ch.length>q0.max || !ch.every(u=>q0.pool.includes(u))) return fail('素材は '+q0.min+(q0.min===q0.max?'':'〜'+q0.max)+' 枚、選べる中から選んでください');
+            const fm = fusionOptions(fs.card, fs.idx).find(o=>o.fm.uid===fs.fmUid).fm;
+            if(!fusionValidate(fs.card, fs.idx, fm, ch)) return fail('この素材の組み合わせでは召喚できません');
+            fs.chosen = ch; fusionConfirm(fs); } }
+        else if(q0.kind==='declaration'){
+          const fd = state.modal.freeDeclare;
+          if(cmd.choice===null){ fdTimerStop(); const onResolve = fd.onResolve; state.modal = null; if(onResolve) onResolve(FREE_DECLARE_CANCELLED); render(); }
+          else {
+            const c = cmd.choice||{}; const text = String(c.text==null?'':c.text).trim();
+            if(!text) return fail('宣言文を入力してください');
+            if(text.length>FREE_DECL_TEXT_MAX) return fail('宣言文は'+FREE_DECL_TEXT_MAX+'文字までです');
+            if(!fd.allowedEffects.includes(c.effectType)) return fail('その効果は選べません');
+            let val = fd.value;
+            if(NEEDS_VALUE[c.effectType]){ val = Number(c.value); if(!Number.isInteger(val) || val<1 || val>FREE_DECL_VALUE_MAX) return fail('数値は1〜'+FREE_DECL_VALUE_MAX+'の整数にしてください'); }
+            fd.declaration = text; fd.effectType = c.effectType; fd.value = val;
+            submitFreeDeclare(); } }
+        else if(q0.kind==='response'){
+          const sf = state.modal.skipFlow; const c = cmd.choice||{};
+          if(c.objected===true){
+            if(sf.objLeft<=0) return fail('異議はもう唱えられません');
+            const rb = String(c.rebuttal==null?'':c.rebuttal).trim();
+            if(!rb) return fail('反論文を入力してください');
+            if(rb.length>FREE_DECL_TEXT_MAX) return fail('反論文は'+FREE_DECL_TEXT_MAX+'文字までです');
+            sf.rebuttal = rb; sf.step({objected:true, rebuttal:rb});
+          } else if(c.objected===false) sf.step({objected:false});
+          else return fail('通す／異議を唱える、のどちらかで答えてください'); }
+        else if(q0.kind==='acknowledge' && q0.purpose==='declarationResult'){
+          const fd = state.modal.freeDeclare; const onResolve = fd.onResolve;
+          state.modal = null;
+          if(onResolve) onResolve(fd.result.valid ? {effectType:fd.effectType, value: NEEDS_VALUE[fd.effectType]?fd.value:null} : null);
+          render(); }
+        else if(q0.kind==='acknowledge' && q0.purpose==='objectionNotice'){ state.modal.skipFlow.step(); }
+        else if(q0.kind==='busy'){ return fail('判定中です。少し待ってください'); }
+        else if(q0.kind==='battleTrap'){
+          const bc = state.modal.battleChoice;
+          if(cmd.choice===null) skipBattleTrap(bc.attackerUid, bc.targetUid);
+          else if(cmd.choice==='free'){
+            if(!bc.canFreeDefend) return fail('自由宣言は使えません');
+            state.modal = null;
+            openFreeDeclareModal({ title:`${bc.targetCard.name}の自由宣言（戦闘破壊を切り抜ける）`, scene:`${bc.attackerCard.name}（ATK${bc.attackerCard.atk}）の攻撃を受けて、${bc.targetCard.name}が戦闘で破壊されそうな状況`, actorCard:bc.targetCard, targetCard:bc.attackerCard, allowedEffects:['negateDestroy','atkUp','defUp','atkDown','defDown'], declarerIdx:bc.defenderIdx, onResolve:(result)=>resolveFreeDeclareDefend(bc.attackerUid, bc.targetUid, bc.defenderIdx, result) }); }
+          else { if(!bc.traps.some(t=>t.uid===cmd.choice)) return fail('その罠は発動できません'); activateBattleTrap(cmd.choice, bc.attackerUid, bc.targetUid, bc.defenderIdx); } }
+        else if(q0.kind==='yesNo' && q0.purpose==='aceNegate'){
+          const ap = state.modal.aceNegatePrompt;
+          if(cmd.choice===true) ap.onYes(); else if(cmd.choice===false) ap.onNo(); else return fail('はい／いいえで答えてください'); }
+        else if(q0.kind==='chooseOption' && q0.purpose==='trapMenu'){
+          const tm = state.modal.trapMenu;
+          if(cmd.choice===null){ state.modal = null; render(); }
+          else { const t = tm.traps[+cmd.choice]; if(!t) return fail('選択肢がありません'); chooseInterjectTrap(t.uid, tm.ownerIdx||0); } }
+        else if(q0.kind==='chooseOption' && q0.purpose==='attackChoice'){
+          const ac = state.modal.attackChoice;
+          if(+cmd.choice===1){
+            if(!freeDeclOk()) return fail('自由宣言は使えません');
+            const attackerCard = me().field.find(m=>m && m.uid===ac.attackerUid), targetCard = foe().field.find(m=>m && m.uid===ac.targetUid);
+            state.modal = null;
+            openFreeDeclareModal({ title:'自由宣言で攻撃', actorCard:attackerCard, targetCard:targetCard, allowedEffects:['destroy','atkDown','defDown','toDefense','atkUp'], onResolve:(result)=>resolveFreeDeclareAttack(ac.attackerUid, ac.targetUid, result) });
+          } else if(+cmd.choice===0){ state.modal = null; declareAttack(ac.attackerUid, ac.targetUid); }
+          else return fail('選択肢がありません'); }
+        else if(q0.kind==='yesNo' && q0.purpose==='confirm'){
+          const m = state.modal;
+          if(cmd.choice===true) m.onConfirm();
+          else if(cmd.choice===false){ if(m.onCancel) m.onCancel(); else { closeModal(); render(); } }
+          else return fail('はい／いいえで答えてください'); }
+        else if(q0.kind==='yesNo'){
+          const ch = state.modal.activateChoice;
+          if(cmd.choice==='free'){ if(!(freeDeclOk() && FREE_DECL_WHEN.activate)) return fail('自由宣言は使えません'); state.modal = null; runActivationCost(ch.card, state.current, ()=>{ performFreeDeclareActivation(ch.card, ch.fromHand, ch.slotIdx); }); }
+          else if(cmd.choice===true){ state.modal = null; runActivationCost(ch.card, state.current, ()=>{ performCardActivation(ch.card, ch.fromHand, ch.slotIdx); }); }
+          else if(cmd.choice===false){ state.modal = null; render(); }
+          else return fail('はい／いいえで答えてください'); }
+        else if(q0.kind==='chooseOption' && q0.purpose==='fxMenu'){
+          const fm = state.modal.fxMenu;
+          if(cmd.choice===null){ state.modal = null; render(); }
+          else { const o = (fm.opts||[])[+cmd.choice]; if(!o) return fail('選択肢がありません'); state.modal = null; activateIgnition(o.card, fm.owner); } }
+        else if(q0.kind==='chooseTarget' && (q0.purpose==='effect-target' || q0.purpose==='effect-target-set')){
+          if(cmd.choice===null){ state.selection = null; restoreCurrentIfInterjecting(); render(); break; }
+          const ch = Array.isArray(cmd.choice) ? cmd.choice : [cmd.choice];
+          const uniq = [...new Set(ch)];
+          if(uniq.length!==q0.need || !uniq.every(u=>q0.options.includes(u))) return fail('対象は '+q0.need+' 個、選べる中から選んでください');
+          const sel = state.selection; sel.chosen = [];
+          uniq.forEach(u=>{
+            const owners = q0.purpose==='effect-target' ? sel.targetOwners : [sel.targetOwner];
+            for(const oi of owners){
+              const pl = state.players[oi]; const zone = q0.purpose==='effect-target' ? pl.field : pl.spellTrap;
+              const c2 = zone.find(x=>x && x.uid===u); if(c2){ onCardClick(c2, {location: q0.purpose==='effect-target' ? 'field' : 'spellTrap', owner:oi}); break; }
+            }
+          }); }
+        else if(q0.kind==='chooseOption' && q0.purpose==='attrMonster'){
+          const ac = state.modal.attrChange;
+          if(cmd.choice===null) cancelEffectActivation(ac.card, ac.idx);
+          else { const u = q0.optionUids[+cmd.choice]; if(!u) return fail('選択肢がありません'); ac.uid = u; ac.stage = 'attr'; render(); } }
+        else if(q0.kind==='chooseOption' && q0.purpose==='attrPick'){
+          const ac = state.modal.attrChange;
+          if(cmd.choice===null) cancelEffectActivation(ac.card, ac.idx);
+          else { const a = CHANGE_ATTRS[+cmd.choice]; if(!a) return fail('選択肢がありません'); const tg = state.players[ac.idx].field.find(x=>x && x.uid===ac.uid); if(tg && tg.attribute===a) return fail('いまと同じ属性には変えられません'); finishChangeAttribute(ac, a); } }
+        else if(q0.kind==='chooseCards' && q0.purpose==='release'){
+          const rc = state.modal.releaseCost;
+          if(cmd.choice===null){ state.modal = rc.card._fusBack || null; render(); }
+          else { const ch = [...new Set(cmd.choice||[])]; if(ch.length!==q0.need || !ch.every(u=>q0.pool.includes(u))) return fail('リリースするモンスターは '+q0.need+' 体、選べる中から選んでください'); rc.chosen = ch; confirmReleaseCost(); } }
+        else if(q0.kind==='chooseCards' && q0.purpose==='fieldPick'){
+          const fp = state.modal.fieldPick;
+          if(cmd.choice===null) cancelEffectActivation(fp.card, fp.casterIdx);
+          else { const ch = [...new Set(cmd.choice||[])]; if(ch.length!==q0.need || !ch.every(u=>q0.pool.includes(u))) return fail('対象は '+q0.need+' 枚、選べる中から選んでください');
+            fp.chosen = []; ch.forEach(u=>{ const i = fp.pool.findIndex(t=>t.card.uid===u); if(state.modal && state.modal.fieldPick) confirmFieldPick(i); }); } }
+        else if(q0.kind==='chooseOption' && q0.purpose==='duelRef'){
+          const dp = state.modal.duelRefPick; const u = q0.optionUids[+cmd.choice];
+          const src = state.players.flatMap(q=>q.spellTrap).find(x=>x && x.uid===dp.cardUid);
+          if(cmd.choice===null){ state.modal = null; if(src && src._duelUse) delete src._duelUse[dp.userIdx]; render(); }
+          else { const h = state.players[dp.userIdx].hand.find(x=>x.uid===u); if(!h) return fail('選択肢がありません'); state.modal = null; if(src) finishDuelSummon(src, dp.userIdx, h, false); render(); } }
+        else if(q0.kind==='chooseOption' && q0.purpose==='banishPick'){
+          const bp = state.modal.banishPick; const own = state.players[bp.ownerIdx]; const src = own.field.find(x=>x && x.uid===bp.cardUid); const mm = own.graveyard.find(x=>x && x.uid===q0.optionUids[+cmd.choice]);
+          if(!src || !mm) return fail('選択肢がありません'); state.modal = null; doGraveBanishGuard(bp.ownerIdx, src, mm, bp.cause); recomputeAuras(); render(); }
+        else if(q0.kind==='chooseOption' && q0.purpose==='substPick'){
+          const sp = state.modal.substPick; const own = state.players[sp.ownerIdx]; const src = own.field.find(x=>x && x.uid===sp.cardUid); const mm = own.field.find(x=>x && x.uid===q0.optionUids[+cmd.choice]);
+          if(!src || !mm) return fail('選択肢がありません'); state.modal = null; recomputeAuras(); doSubstituteRelease(sp.ownerIdx, src, mm, sp.cause); recomputeAuras(); render(); }
+        else if(q0.kind==='acknowledge' && q0.purpose==='peek'){ state.modal = null; render(); }
+        else if(q0.kind==='chooseOption' && (cmd.choice===null || cmd.choice===undefined) && state.modal.onCancel){ const oc = state.modal.onCancel; closeModal(); oc(); }
+        else if(q0.kind==='chooseOption'){ const i = +cmd.choice; const ch = state.modal.choices[i]; if(!ch) return fail('選択肢がありません'); closeModal(); ch.onClick(); }
+        else if(q0.kind==='chooseCards' && q0.purpose==='tribute'){
+          if(cmd.choice===null){ state.selection = null; render(); break; }
+          const sel = state.selection; sel.chosen = (cmd.choice||[]).filter(u=>q0.pool.includes(u)); if(!tribSelOk(sel)) return fail('生け贄が足りません'); confirmTributeSummon(); }
+        else if(q0.kind==='chooseTarget' && q0.purpose==='attack'){
+          if(cmd.choice===null){ state.selection = null; render(); break; }
+          if(cmd.choice && !q0.options.includes(cmd.choice)) return fail('その対象は選べません');
+          const a2 = p.field.find(x=>x && x.uid===q0.attackerUid); const af2 = a2 ? engineAttackCheck(a2, cmd.choice||null) : '攻撃するモンスターがいません'; if(af2) return fail(af2);
+          state.selection = null; declareAttack(q0.attackerUid, cmd.choice||null); }
+        else return fail('この質問はまだ対応していません: '+(q0.purpose||q0.title||q0.kind));
+        break; }
+      default: return fail('未対応のコマンド: '+cmd.type);
+    }
+    const q = engineQuestion();
+    // 画面演出の後で状態が進む処理もあるため、即時に変化がなくても失敗とはしない（noop=いま即時の変化なし）
+    return {ok:true, noop:(engineSig()===before && !q), question:q, message:state.message, current:state.current, phase:state.phase, turnCount:state.turnCount};
+  }catch(e){ return fail('エラー: '+String((e&&e.message)||e).slice(0,120)); }
+}
+
 function renderControls(){
   const ctrl = renderControlsInner();
   // 攻撃対象選択・生贄選択などの途中でも、左下のキャラ枠を出したままにする
@@ -13222,6 +14026,12 @@ function renderControlsInner(){
     return ctrl;
   }
 
+  if(state.pvpnet && state.current!==state.pvpSeat){
+    ctrlPlaceholders(ctrl);
+    const wb = el('button','primary'); wb.textContent = '相手の番です…'; wb.disabled = true; ctrl.appendChild(wb);
+    ctrlAddChar(ctrl, state.current);
+    return ctrl;
+  }
   const sel = state.selection;
   if(sel && sel.mode==='summon-tribute'){
     const confirmBtn = el('button','primary');
@@ -13299,6 +14109,7 @@ function renderControlsInner(){
       state.modal = {title:'表示形式を変えるモンスターを選んでください', body:'選んだモンスターの、攻撃表示と守備表示を入れ替えます。',
         choices: attackers.map(c=>({label:`${c.name}（現在: ${c.position==='defense'?'守備':'攻撃'}表示 → ${c.position==='defense'?'攻撃':'守備'}表示にする）`, onClick:()=>{
           state.modal = null;
+          if(state.pvpnet){ pvpnCmd({type:'changePosition', cardUid:c.uid}); return; }
           c.position = c.position==='defense' ? 'attack' : 'defense';
           state.message = `${c.name}を${c.position==='defense'?'守備':'攻撃'}表示にした。`;
           render();
@@ -13309,12 +14120,12 @@ function renderControlsInner(){
   }
 
   { // シンクロ召喚・融合召喚（カード不要）のボタンは、デッキに該当がなくても常に表示（押せないだけ）。画面の大きさを固定するため
-    const hasSyn = me()===state.players[0] && me().extraDeck.some(c=>c.isSynchro);
+    const hasSyn = (state.pvpnet || me()===state.players[0]) && me().extraDeck.some(c=>c.isSynchro);
     const synBtn = el('button'); synBtn.textContent = 'シンクロ召喚';
     synBtn.disabled = !(hasSyn && isMainPhase() && synchroOptions(state.current).length>0);
     synBtn.onclick = ()=>startSynchro(state.current);
     ctrl.appendChild(synBtn);
-    const hasFF = me()===state.players[0] && me().extraDeck.some(c=>c.fusionFree);
+    const hasFF = (state.pvpnet || me()===state.players[0]) && me().extraDeck.some(c=>c.fusionFree);
     const ffBtn = el('button'); ffBtn.textContent = '融合召喚';
     ffBtn.disabled = !(hasFF && isMainPhase() && freeFusionOptions(state.current).length>0);
     ffBtn.onclick = ()=>startFreeFusion(state.current);
@@ -13377,6 +14188,7 @@ function openFreeDeclareModal(opts){
       actorCard: opts.actorCard,
       targetCard: opts.targetCard || null,
       declaration: '',
+      declarerIdx: (opts.declarerIdx!=null ? opts.declarerIdx : (state.cpu ? 0 : state.current)),
       scene: opts.scene || '',
       allowedEffects: opts.allowedEffects || ['atkUp','atkDown','defUp','defDown','destroy','toDefense','toAttack','lpHeal'],
       effectType: (opts.allowedEffects || ['atkUp'])[0],
@@ -13408,11 +14220,11 @@ async function submitFreeDeclare(){
   fd.error = null;
   render();
   { // 宣言したプレイヤー本人（使用中のデッキのキャラ）のカットインを出す。立ち絵が無いときだけ初期の立ち絵
-    const _di = state.cpu ? 0 : state.current;
+    const _di = (fd.declarerIdx!=null ? fd.declarerIdx : (state.cpu ? 0 : state.current));
     const _pt = (state.players[_di] && state.players[_di].portrait) || (typeof PLAYER_PORTRAIT !== 'undefined' ? PLAYER_PORTRAIT : null);
     if(_pt) showCutIn(_pt, _di===0 ? 'left' : 'right');
   }
-  const dIdx = state.cpu ? 0 : state.current;
+  const dIdx = (fd.declarerIdx!=null ? fd.declarerIdx : (state.cpu ? 0 : state.current));
   if(fdLeft(dIdx).declare<=0){ fd.loading = false; fd.error = '宣言できる回数が残っていません。'; render(); return; }
   fdUse(dIdx, 'declare');
   const pre = freeDeclPrecheck(fd.declaration, NEEDS_VALUE[fd.effectType] ? fd.value : null);
@@ -13440,7 +14252,7 @@ async function submitFreeDeclare(){
     render();
   } catch(e){
     fd.loading = false;
-    fdLeft(state.cpu ? 0 : state.current).declare++; // 判定エラーのときは回数を戻す
+    fdLeft(fd.declarerIdx!=null ? fd.declarerIdx : (state.cpu ? 0 : state.current)).declare++; // 判定エラーのときは回数を戻す
     fd.error = e.message || String(e);
     render();
   }
@@ -13472,6 +14284,31 @@ function closeModal(){
   state.modal = null;
 }
 
+// 融合・シンクロの素材を確定する（画面のボタンと、対戦用の命令の両方から使う）
+function fusionConfirm(fs){
+  const card = fs.card, idx = fs.idx;
+  const sel0 = fusionOptions(card, idx).find(o=>o.fm.uid===fs.fmUid); if(!sel0) return;
+  const fm = sel0.fm;
+        const back = state.modal, uids = fs.chosen.slice();
+        if(card.costType && !card.costLPOnly){ // コストを払えない選び方のときは、発動せずに素材選びに戻る（魔法カードが不発で墓地へ行かないように）
+          const _ex = card._fusExclude; card._fusExclude = uids;
+          const need0 = card.costValue || 1;
+          const payable = card.costType==='payLP' ? p0lp(idx) > need0
+            : card.costType==='releaseMonster' ? releaseCandidates(card, idx).length >= need0
+            : POOL_COSTS.includes(card.costType) ? costPool(card, idx).length >= need0 : true;
+          card._fusExclude = _ex;
+          if(!payable){ state.message = `この素材の選び方では、${card.name}の発動コスト（${POOL_COSTS.includes(card.costType) ? costPoolText(card) : '解決に必要なコスト'}）を支払えません。素材を選び直してください。`; render(); return; }
+        }
+        state.modal = null;
+        const go = ()=>{
+          card._fusPay = false; card._fusExclude = null; card._fusBack = null;
+          const v = fusionValidate(card, idx, fm, uids);
+          if(!v){ cancelFusion(fs); state.message = `${card.name}の融合は、素材が使えなくなったため、発動をやめて元に戻した。`; render(); return; }
+          doFusion(card, idx, fm, v);
+        };
+        if(card.costType){ card._fusPay = true; card._fusExclude = uids; card._fusBack = back; runActivationCost(card, idx, go); card._fusPay = false; }
+        else go();
+}
 function renderModal(){
   const overlay = el('div','modal-overlay');
   const modal = el('div','modal');
@@ -13538,7 +14375,7 @@ function renderModal(){
     tm.traps.forEach(t=>{
       const btn = el('button','primary');
       btn.textContent = `${t.name}を発動`;
-      btn.onclick = ()=>chooseInterjectTrap(t.uid);
+      btn.onclick = ()=>chooseInterjectTrap(t.uid, tm.ownerIdx||0);
       actions.appendChild(btn);
     });
     const skipBtn = el('button');
@@ -13614,6 +14451,7 @@ function renderModal(){
           actorCard: bc.targetCard,
           targetCard: bc.attackerCard,
           allowedEffects: ['negateDestroy','atkUp','defUp','atkDown','defDown'],
+          declarerIdx: bc.defenderIdx,
           onResolve: (result)=>resolveFreeDeclareDefend(bc.attackerUid, bc.targetUid, bc.defenderIdx, result)
         });
       };
@@ -13704,7 +14542,7 @@ function renderModal(){
     };
     actions.appendChild(cancelBtn);
     actions.appendChild(normalBtn);
-    if(aiConfigured() && FREE_DECL_WHEN.activate){
+    if(freeDeclOk() && FREE_DECL_WHEN.activate){
       const freeBtn = el('button');
       freeBtn.textContent = '🎤 自由宣言で発動する';
       freeBtn.onclick = ()=>{
@@ -13783,27 +14621,7 @@ function renderModal(){
       const ib = el('button'); ib.textContent = 'ℹ️ 詳細'; ib.onclick = ()=>showCardDetail(fm, state.modal);
       actions.appendChild(ib);
       const ok = el('button','primary'); ok.textContent = from==='synchro' ? 'シンクロ召喚する' : '融合召喚する'; ok.disabled = !valid;
-      ok.onclick = ()=>{
-        const back = state.modal, uids = fs.chosen.slice();
-        if(card.costType && !card.costLPOnly){ // コストを払えない選び方のときは、発動せずに素材選びに戻る（魔法カードが不発で墓地へ行かないように）
-          const _ex = card._fusExclude; card._fusExclude = uids;
-          const need0 = card.costValue || 1;
-          const payable = card.costType==='payLP' ? p0lp(idx) > need0
-            : card.costType==='releaseMonster' ? releaseCandidates(card, idx).length >= need0
-            : POOL_COSTS.includes(card.costType) ? costPool(card, idx).length >= need0 : true;
-          card._fusExclude = _ex;
-          if(!payable){ state.message = `この素材の選び方では、${card.name}の発動コスト（${POOL_COSTS.includes(card.costType) ? costPoolText(card) : '解決に必要なコスト'}）を支払えません。素材を選び直してください。`; render(); return; }
-        }
-        state.modal = null;
-        const go = ()=>{
-          card._fusPay = false; card._fusExclude = null; card._fusBack = null;
-          const v = fusionValidate(card, idx, fm, uids);
-          if(!v){ cancelFusion(fs); state.message = `${card.name}の融合は、素材が使えなくなったため、発動をやめて元に戻した。`; render(); return; }
-          doFusion(card, idx, fm, v);
-        };
-        if(card.costType){ card._fusPay = true; card._fusExclude = uids; card._fusBack = back; runActivationCost(card, idx, go); card._fusPay = false; }
-        else go();
-      };
+      ok.onclick = ()=>fusionConfirm(fs);
       actions.appendChild(ok);
       modal.appendChild(actions);
     }
