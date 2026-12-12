@@ -6909,6 +6909,11 @@ function pvpnTickUpdate(){
   .pvn .err{color:#ff8a8a;margin:6px 0}
   .pvn .note{color:#9db6c8;font-size:12px;line-height:1.5}
   .pvn-top{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:6px}
+  .pvn-btns{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px;position:sticky;bottom:-10px;background:#20263a;padding:8px 0 4px}
+  .pvn-btns button{margin:0 !important;min-height:42px}
+  .pvn-opt{display:block;width:100%;text-align:left;margin:4px 0 !important}
+  .pvn-ov .modal{max-width:360px}
+  @media (min-width:900px){ .pvn-ov .modal{max-width:760px;width:760px;padding:22px} .pvn-pick{width:112px;height:188px} }
   .pvn-pickrow{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
   .pvn-pick{width:100px;height:168px;flex-shrink:0;padding:4px 6px;cursor:pointer;box-sizing:border-box;position:relative}
   .pvn-picked{outline:3px solid #6aff9a;box-shadow:0 0 14px #6aff9a;transform:translateY(-4px)}
@@ -6945,12 +6950,37 @@ function pvpnCardMap(){
   const pc = v.question && v.question.poolCards; if(pc) Object.keys(pc).forEach(u=>{ mp[u] = pvpnEnrich(pc[u]); });
   return mp;
 }
+// 融合素材: いま選んでいるカードと組み合わせて成立する素材だけを「選べる」とする（一人プレイと同じ見え方）。調べられないときは null（全部選べる扱い）
+function pvpnFusionOk(q, cm, chosen){
+  try{
+    const fm = cm[q.fmUid]; if(!fm || !q.poolInfo) return null;
+    const zone = {}; q.poolInfo.forEach(i=>{ zone[i.uid] = i.zone; });
+    const pool = (q.pool||[]).map(u=>({c:cm[u], zone:zone[u], uid:u})).filter(e=>e.c && e.c.name);
+    if(pool.length !== (q.pool||[]).length) return null;
+    const okSet = new Set(); let budget = 300000, over = false;
+    for(const slots of fusionVariants(fm, !!q.sy)){
+      if(slots.length < chosen.length) continue;
+      const used = new Set(), pick = [];
+      const rec = i=>{
+        if(over) return;
+        if(i===slots.length){ if(!chosen.every(u=>pick.some(e=>e.uid===u))) return; pick.forEach(e=>okSet.add(e.uid)); return; }
+        for(const e of pool){
+          if(--budget<0){ over = true; return; }
+          if(used.has(e.uid) || !fusionSlotMatches(slots[i], e.c, e.zone)) continue;
+          used.add(e.uid); pick.push(e); rec(i+1); pick.pop(); used.delete(e.uid);
+        }
+      };
+      rec(0); if(over) return null;
+    }
+    return okSet;
+  }catch(err){ return null; }
+}
 function pvpnPickCard(c, opt){
   opt = opt || {};
   let card;
   if(c && c.name && c.id!==undefined && !(c.faceDown && c.name==='伏せカード')){ try{ card = renderCard(c, {location:'pick', owner:-1, locked:true}); }catch(e){ card = null; } }
   if(!card) card = pvpnCardEl(c, {});
-  card.classList.add('pvn-pick'); if(opt.pick) card.classList.add('pvn-picked');
+  card.classList.remove('locked'); card.classList.add('pvn-pick'); if(opt.pick) card.classList.add('pvn-picked'); if(opt.dim) card.classList.add('dimmed');
   card.onclick = opt.onClick || null; card.ondragstart = null; card.draggable = false;
   return card;
 }
@@ -7168,8 +7198,9 @@ function pvpnQuestion(q, cm){
       if(q.fmUid && cm[q.fmUid]){ const fmc = cm[q.fmUid]; const fr = el('div','pvn-row'); fr.appendChild(pvpnPickCard(fmc, {})); const ft = el('div'); ft.style.cssText = 'flex:1;min-width:0;font-size:13px'; const fn = el('div'); fn.style.fontWeight = 'bold'; fn.textContent = '召喚するモンスター：' + fmc.name; ft.appendChild(fn); const fe = el('div','note'); fe.textContent = (fmc.type==='monster' ? `ATK${fmc.atk} / DEF${fmc.def}　` : '') + (fmc.effect||''); ft.appendChild(fe); fr.appendChild(ft); w.appendChild(fr); }
       text(`${min===max ? min : min+'〜'+max}枚選ぶ（いま ${PVPN.picks.length}枚）`);
       const row = el('div','pvn-pickrow');
-      (q.pool||[]).forEach(u=>{ const c = cm[u] || {name:u}; const on = PVPN.picks.includes(u);
-        row.appendChild(pvpnPickCard(c, {pick:on, onClick:()=>{ if(on) PVPN.picks = PVPN.picks.filter(x=>x!==u); else if(PVPN.picks.length<max) PVPN.picks.push(u); render(); }})); });
+      const okSet = q.purpose==='fusion-material' ? pvpnFusionOk(q, cm, PVPN.picks) : null;
+      (q.pool||[]).forEach(u=>{ const c = cm[u] || {name:u}; const on = PVPN.picks.includes(u); const dim = !!okSet && !on && !okSet.has(u);
+        row.appendChild(pvpnPickCard(c, {pick:on, dim, onClick:()=>{ if(dim) return; if(on) PVPN.picks = PVPN.picks.filter(x=>x!==u); else if(PVPN.picks.length<max) PVPN.picks.push(u); render(); }})); });
       w.appendChild(row);
       const okc = PVPN.picks.length>=min && PVPN.picks.length<=max;
       w.appendChild(pvpnBtn('決定', ()=>pvpnAnswer(PVPN.picks.slice()), 'primary', busy || !okc)); cancelBtn(); break; }
@@ -7186,7 +7217,7 @@ function pvpnQuestion(q, cm){
       cancelBtn(); break; }
     case 'chooseOption': {
       title(q.title || ({fxMenu:'どの効果を使いますか？', trapMenu:'発動する罠を選んでください', fusionMonster:'召喚するモンスターを選んでください', attackChoice:'攻撃方法を選ぶ'})[q.purpose] || '選んでください');
-      (q.options||[]).forEach((o,i)=>w.appendChild(pvpnBtn(o, ()=>pvpnAnswer(i), 'primary', busy)));
+      (q.options||[]).forEach((o,i)=>{ const ob = pvpnBtn(o, ()=>pvpnAnswer(i), 'primary', busy); ob.classList.add('pvn-opt'); w.appendChild(ob); });
       if(['trapMenu','fxMenu','fusionMonster','attrMonster','attrPick','duelRef'].includes(q.purpose)){ const r = el('div'); w.appendChild(r); cancelBtn(); }
       break; }
     case 'yesNo': {
@@ -7202,7 +7233,7 @@ function pvpnQuestion(q, cm){
       w.appendChild(pvpnBtn('OK', ()=>pvpnAnswer(true), 'primary', busy)); break; }
     case 'battleTrap': {
       title('攻撃を受けます。罠を発動しますか？');
-      (q.traps||[]).forEach(t=>w.appendChild(pvpnBtn('発動：' + t.name, ()=>pvpnAnswer(t.uid), 'primary', busy)));
+      (q.traps||[]).forEach(t=>{ const tb = pvpnBtn('発動：' + t.name, ()=>pvpnAnswer(t.uid), 'primary', busy); tb.classList.add('pvn-opt'); w.appendChild(tb); });
       if(q.canFreeDefend) w.appendChild(pvpnBtn('自由宣言で切り抜ける', ()=>pvpnAnswer('free'), null, busy));
       w.appendChild(pvpnBtn('何もしない', ()=>pvpnAnswer(null), null, busy)); break; }
     case 'declaration': {
@@ -7228,10 +7259,18 @@ function pvpnQuestion(q, cm){
       break; }
     default: title('この操作は2人対戦ではまだ対応していません'); text('時間が経つと自動で進みます。');
   }
+  // 決定・はい・いいえ・やめる などのボタンは、右下にまとめる（押しやすいように。主ボタンが一番右）
+  const bs = Array.from(w.children).filter(x=>x.tagName==='BUTTON' && !x.classList.contains('pvn-opt'));
+  if(bs.length){
+    const bar = el('div','pvn-btns');
+    bs.filter(b=>!b.classList.contains('primary')).concat(bs.filter(b=>b.classList.contains('primary'))).forEach(b=>bar.appendChild(b));
+    w.appendChild(bar);
+  }
   return w;
 }
 // PVPN-CLIENT-END
 
+const APP_VERSION = 'v174';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -7259,6 +7298,7 @@ function renderModeSelect(){
   add('📘 ルール説明（遊び方・召喚・バトルなど）', ()=>{ state.mode='rules'; render(); });
   add('⚙ 設定（AI判定の方式・ブラウザ内AIの読み込みなど）', ()=>openAiSettingsModal());
   add('🛠 デバッグ対戦（カード効果・固定ルートの確認用）', ()=>{ setRule('standard'); state.mode='campaign'; state.campaignScreen='debugSetup'; render(); });
+  const ver = el('div'); ver.textContent = APP_VERSION; ver.style.cssText = 'text-align:right;font-size:11px;color:var(--muted);opacity:.7;margin-top:6px'; wrap.appendChild(ver);
   return wrap;
 }
 
@@ -12010,7 +12050,9 @@ function cpuExtraSummonOk(p, card){
 function cpuIgnitionGate(p, card, types, onlyId){
   const gateKey = card.uid + (card.isAceFx ? ':ace' : '') + (card.isFx2 ? ':fx2' : ''); // エース効果・効果②は呼ぶたびに作り直される仮想カードなので、目印はuidで持つ（本体に付けると無限ループになる）
   if(state._aceGateKey===gateKey){ state._aceGateKey = null; return false; }
-  if(!findUsableAce(opp(), 'monster')) return false;
+  // 相手（人間）にエースがいなくても、自由宣言のチャンスを出せるとき（破壊・除外などで自分のモンスターが場を離れそうなとき）はゲートを通す
+  const fdChance = !!(state.cpu && state.current===1 && aiConfigured() && FREE_DECL_WHEN.monsterFxLeave && freeDeclLeavesField(card) && state.players[0].field.some(Boolean) && fdLeft(0).declare>0);
+  if(!findUsableAce(opp(), 'monster') && !fdChance) return false;
   aceNegateGate({
     kind:'monster', card, activatorIdx:state.current,
     onProceed: ()=>{ state._aceGateKey = gateKey; cpuTryMonsterIgnitionOnce(p, types, onlyId); },
@@ -13726,7 +13768,7 @@ function engineQuestion(){
       if(fs.stage==='monster') return {kind:'chooseOption', to:idx, purpose:'fusionMonster', title:m.title||'', options:opts.map(o=>o.fm.name), optionUids:opts.map(o=>o.fm.uid), noMaterial:(from==='fieldAll')};
       const fm=sel.fm, sy=!!card.synchro, vars=fusionVariants(fm, sy), allSlots=vars.flat();
       const cands = fusionPool(card, idx, from, true).filter(e=>allSlots.some(s=>fusionSlotMatches(s, e.c, e.anyOpp ? 'field' : e.zone)));
-      return {kind:'chooseCards', to:idx, purpose:'fusion-material', fmUid:fm.uid, min:fusionMinLen(fm, sy), max:vars[vars.length-1].length, chosen:fs.chosen.slice(), pool:cands.map(e=>e.c.uid), poolInfo:cands.map(e=>({uid:e.c.uid, zone:e.zone}))};
+      return {kind:'chooseCards', to:idx, purpose:'fusion-material', fmUid:fm.uid, sy:sy, min:fusionMinLen(fm, sy), max:vars[vars.length-1].length, chosen:fs.chosen.slice(), pool:cands.map(e=>e.c.uid), poolInfo:cands.map(e=>({uid:e.c.uid, zone:e.zone}))};
     }
     if(m.attrChange){
       const ac=m.attrChange;
