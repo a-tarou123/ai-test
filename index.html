@@ -271,6 +271,9 @@ body:has(.modal-overlay) .fix-back, body:has(.modal-overlay) .fix-bar{display:no
   50%{box-shadow:0 0 20px var(--blue), 0 0 8px var(--blue) inset;}
 }
 .card.locked{opacity:0.55;cursor:default;}
+.card-gif{position:absolute;left:50%;top:50%;translate:-50% -50%;width:min(calc(128px * var(--gifx, 1)), 94%);height:auto;image-rendering:pixelated;image-rendering:crisp-edges;pointer-events:none;z-index:3;-webkit-user-drag:none;user-select:none}
+.card.is-defense .card-gif{rotate:-90deg}
+@media (min-width:900px){ :root{--gifx:2} }
 .card.is-defense{
   border-color:var(--blue);
   box-shadow:inset 0 0 0 2px rgba(163,91,255,0.35);
@@ -1958,6 +1961,11 @@ const CARD_BACK = {
   // trap: 'data:image/webp;base64,...',     // ← 罠だけ別デザインにしたい場合
 };
 
+// ==================== モンスターGIF（場にいるモンスターのカード中央に重ねて表示） ====================
+// カード名 → GIF。エクセル（カード名・GIFファイル名）から作る。同じGIFを複数のカードで使い回せる。
+const CARD_GIFS = {
+  '魔道の申し子アイリス': 'gif/g_164240ac9c.gif',
+};
 const PLAYER_PORTRAIT = 'img08/player_portrait_PLAYER_PORTRAIT.webp';
 
 
@@ -6435,7 +6443,7 @@ function flyApply(prev){
       // 手札に来たカードの出どころ：墓地・除外から戻ったもの（サルベージ等）はそこから、それ以外（ドロー・サーチ）はデッキから飛ばす
       let src = deck;
       try{
-        const pl = _fxLast && _fxLast.p0===state.players[0] ? _fxLast : null;
+        const pl = _fxLast && (_fxLast.p0===state.players[0] || state.pvpnet) ? _fxLast : null;
         if(pl){ const gi = pl.gy.findIndex(g=>g.has(uid)); const bi = pl.bn.findIndex(g=>g.has(uid));
           const r = gi>=0 ? flyLabelRect(gi,'墓地') : bi>=0 ? flyLabelRect(bi,'墓地') : null; if(r) src = r; }
       }catch(e){}
@@ -6526,7 +6534,7 @@ function fxHandDrawBack(ownerIdx, n){
 }
 function fxStateApply(prev){
   try{
-    if(!prev || !fxOk() || !state.players || prev.p0!==state.players[0]) return;
+    if(!prev || !fxOk() || !state.players || (prev.p0!==state.players[0] && !state.pvpnet)) return;   // 2人対戦は受け取るたびにプレイヤー情報が作り直されるので、同一判定を免除
     // LPの増減
     state.players.forEach((q,i)=>{
       const a = prev.lp[i], b = q.lp; if(a==null || a===b) return;
@@ -6543,16 +6551,32 @@ function fxStateApply(prev){
       if(dmg){
         const cc = document.querySelector('.ctrl-char');
         if(cc && cc.animate){
-          const shownIdx = (state.cpu && state.current===1) ? 1 : state.current;
+          const shownIdx = state.pvpnet ? state.pvpSeat : ((state.cpu && state.current===1) ? 1 : state.current);
           const mine = shownIdx===i, pw = Math.min(14, 5+Math.abs(diff)/400);
           cc.animate([{transform:'translate(0,0)',filter:'none'},{transform:`translate(${-pw}px,${pw*0.4}px) rotate(-2deg)`,filter:mine?'brightness(1.6) sepia(1) hue-rotate(-30deg) saturate(4)':'none'},{transform:`translate(${pw}px,${-pw*0.3}px) rotate(2deg)`},{transform:`translate(${-pw*0.6}px,0)`},{transform:`translate(${pw*0.4}px,0)`},{transform:'translate(0,0)',filter:'none'}], {duration:flyDur(520), easing:'ease-out'});
         }
       }
     });
+    // 墓地から除外へ（墓地のカードは盤面に並んでいないので、墓地の位置から光って消える演出を出す）
+    state.players.forEach((q,i)=>{
+      let k = 0;
+      (q.banished||[]).forEach(c=>{
+        if(k>=4 || !c || !prev.gy || !prev.gy[i] || !prev.gy[i].has(c.uid)) return;
+        const lab = flyLabelRect(i, '墓地'); if(!lab) return;
+        const w = 78, h = 112, cx = lab.left+lab.width/2, cy = lab.top+lab.height/2;
+        const from = {left:cx-w/2, top:cy-h/2, width:w, height:h};
+        let node; try{ node = renderCard(c, {location:'pick', owner:-1, locked:true}); }catch(e){ node = null; }
+        if(!node) return;
+        node.classList.remove('locked');
+        const g = flyGo(node, from, from, {ms:760, delay:k*120, s0:0.8, scale:1.45, o0:1, o1:0, ease:'ease-out'});
+        if(g){ g.style.filter = 'brightness(1.6) saturate(0.2)'; g.style.zIndex = '5'; }
+        k++;
+      });
+    });
     // 見えていない側（相手）のドロー：デッキ→手札のラベルへカードの裏が飛ぶ
     state.players.forEach((q,i)=>{
       const n = q.hand.length - prev.hand[i];
-      const shown = state.cpu ? i===0 : i===state.current;
+      const shown = state.pvpnet ? i===state.pvpSeat : (state.cpu ? i===0 : i===state.current);
       if(n>0 && !shown && n<=5) fxHandDrawBack(i, n);
     });
     // 伏せカードが表になった（罠・伏せ効果の発動）：場でくるっとめくれる
@@ -6704,6 +6728,7 @@ function renderCore(){
   portraitBtn.title = document.body.classList.contains('portraits-hidden') ? '立ち絵を表示' : '立ち絵を非表示';
   portraitBtn.onclick = ()=>{ document.body.classList.toggle('portraits-hidden'); render(); };
   if(state.pvpnet){ const sb = el('button','icon-btn'); sb.innerHTML = '&#127987;'; sb.title = '降参'; sb.onclick = ()=>pvpnSurrenderAsk(); btnGroup.appendChild(sb); }
+  if(!state.pvpnet && !(state.modal && (state.modal.gameOver || state.modal.campaignResult))){ const sb = el('button','icon-btn'); sb.innerHTML = '&#127987;'; sb.title = '降参'; sb.onclick = ()=>soloSurrenderAsk(); btnGroup.appendChild(sb); }
   btnGroup.appendChild(settingsBtn);
   btnGroup.appendChild(logBtn);
   btnGroup.appendChild(portraitBtn);
@@ -7179,7 +7204,18 @@ function pvpnEnd(){
   const r = el('div','note'); r.style.margin = '8px 0'; r.textContent = ({disconnect:'相手の接続が切れたまま戻らなかったため', surrender:'降参により', timeout:'制限時間切れにより'}[m.reason]) || (m.reason || ''); e.appendChild(r);
   e.appendChild(pvpnBtn('メニューに戻る', ()=>pvpnLeave(), 'primary')); return e;
 }
-function pvpnSurrenderAsk(){ showModal('降参しますか？', '降参すると、この試合はあなたの負けになります。', ()=>{ closeModal(); pvpnSend({t:'surrender'}); }); }
+// 一人プレイ・デバッグ対戦の降参（2人対戦と同じ旗ボタン）。CPU戦ではあなた、2人同席の対戦では手番のプレイヤーが負け
+function soloSurrenderAsk(){
+  if(!state.players || state.modal) return;
+  const loser = state.cpu ? 0 : state.current;
+  showModal('降参しますか？', 'この試合はあなたの負けになります。', ()=>{
+    closeModal();
+    state.selection = null; state.pendingSummon = null; state.cpuPendingEffect = null;
+    triggerGameOver(1-loser, `${state.players[loser].name}が降参した。`);
+    render();
+  }, {okLabel:'降参する', cancelLabel:'キャンセル'});
+}
+function pvpnSurrenderAsk(){ showModal('降参しますか？', '降参すると、この試合はあなたの負けになります。', ()=>{ closeModal(); pvpnSend({t:'surrender'}); }, {okLabel:'降参する', cancelLabel:'キャンセル'}); }
 
 // ---------- 質問 ----------
 function pvpnQuestion(q, cm){
@@ -7270,7 +7306,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v174';
+const APP_VERSION = 'v178';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -8621,6 +8657,9 @@ function renderCard(c, ctx){
     }
   } else {
     const isHand = ctx.location==='hand';
+    if(ctx.location==='field' && c.type==='monster' && !ctx.locked && CARD_GIFS[c.name]){
+      const gi = document.createElement('img'); gi.className = 'card-gif'; gi.src = CARD_GIFS[c.name]; gi.alt = ''; gi.draggable = false; card.appendChild(gi);
+    }
     if(c.art){
       card.style.backgroundImage = `linear-gradient(180deg, rgba(20,18,26,0) ${isHand?'45%':'55%'}, rgba(20,18,26,0.9) 100%), url('${c.art}')`;
       card.style.backgroundSize = 'cover';
