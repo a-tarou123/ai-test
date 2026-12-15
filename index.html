@@ -271,8 +271,11 @@ body:has(.modal-overlay) .fix-back, body:has(.modal-overlay) .fix-bar{display:no
   50%{box-shadow:0 0 20px var(--blue), 0 0 8px var(--blue) inset;}
 }
 .card.locked{opacity:0.55;cursor:default;}
+.pos-val{display:none;font-weight:800;font-size:12px;color:var(--gold)}
+.pos-val.stat-up{color:#7dff9a} .pos-val.stat-down{color:#ff7d7d}
+.card.has-gif{overflow:visible}
 .card-gif{position:absolute;left:50%;top:50%;translate:-50% -50%;width:min(calc(128px * var(--gifx, 1)), 94%);height:auto;image-rendering:pixelated;image-rendering:crisp-edges;pointer-events:none;z-index:3;-webkit-user-drag:none;user-select:none}
-.card.is-defense .card-gif{rotate:-90deg}
+.card.is-defense .card-gif{rotate:-90deg;scale:calc(1 / var(--ds, 1))}   /* 横向きのカードの中でも、GIFは縦向き・同じ大きさのまま */
 @media (min-width:900px){ :root{--gifx:2} }
 .card.is-defense{
   border-color:var(--blue);
@@ -624,6 +627,16 @@ button.primary:hover{background:var(--gold);}
   .slot-group.monster-group .card-stats.field-stats{margin:0;padding:0 3px 0 2px;border-radius:0 3px 0 0;}
   .win-badge{font-size:8px;line-height:12px;padding:0 3px;top:20px;}
   .buff-badge{font-size:7px;line-height:11px;padding:0 3px;top:20px;}
+  /* スマホ：モンスターゾーンを上へ少し大きくして（下端は魔法罠ゾーンの下端にそろえる）、右上の「攻撃/守備」の文字を、いまの表示形式の攻撃力／守備力の数値に */
+  .slot-group.monster-group{--sh:calc(var(--sw)*1.38);--ds:.735;overflow:visible;
+    margin-bottom:calc(((100vw - 38px)*0.57 - 6px)/3*1.38 - ((100vw - 38px)*0.43 - 6px)/3*1.42);}
+  .slot-group.monster-group .card-pos{background:rgba(0,0,0,0.55);padding:0 3px;border-radius:3px}
+  .slot-group.monster-group .card-pos .pos-label{display:none}
+  .slot-group.monster-group .card-pos .pos-val{display:inline;font-size:11px;line-height:13px}
+  .slot-group.monster-group .card-stats.field-stats{display:none}
+  /* GIFは等倍の2倍（画面のドット2つぶんで1ドット）、カードの中央よりも下に */
+  .card-gif{width:calc(256px / var(--dpr, 2.5));top:82%}
+  .card.is-defense .card-gif{top:50%;left:calc(50% + var(--sh) * 0.32 / var(--ds))}
 }
 
 /* ==================== 効果発動バナー（ドロー・サーチ・特殊召喚・無効化・回復など） ==================== */
@@ -1966,6 +1979,7 @@ const CARD_BACK = {
 const CARD_GIFS = {
   '魔道の申し子アイリス': 'gif/g_164240ac9c.gif',
 };
+try{ const _setDpr = ()=>document.documentElement.style.setProperty('--dpr', String(window.devicePixelRatio||1)); _setDpr(); window.addEventListener('resize', _setDpr); }catch(e){}
 const PLAYER_PORTRAIT = 'img08/player_portrait_PLAYER_PORTRAIT.webp';
 
 
@@ -7306,7 +7320,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v178';
+const APP_VERSION = 'v179';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -8658,7 +8672,7 @@ function renderCard(c, ctx){
   } else {
     const isHand = ctx.location==='hand';
     if(ctx.location==='field' && c.type==='monster' && !ctx.locked && CARD_GIFS[c.name]){
-      const gi = document.createElement('img'); gi.className = 'card-gif'; gi.src = CARD_GIFS[c.name]; gi.alt = ''; gi.draggable = false; card.appendChild(gi);
+      const gi = document.createElement('img'); gi.className = 'card-gif'; card.classList.add('has-gif'); gi.src = CARD_GIFS[c.name]; gi.alt = ''; gi.draggable = false; card.appendChild(gi);
     }
     if(c.art){
       card.style.backgroundImage = `linear-gradient(180deg, rgba(20,18,26,0) ${isHand?'45%':'55%'}, rgba(20,18,26,0.9) 100%), url('${c.art}')`;
@@ -8676,7 +8690,8 @@ function renderCard(c, ctx){
       header.appendChild(costBadge);
       header.appendChild(name);
       const pos = el('div','card-pos');
-      pos.textContent = c.position==='defense' ? '守備' : '攻撃';
+      { const isDef = c.position==='defense'; const dc = statDiffClass(c, isDef?'def':'atk');
+        pos.innerHTML = `<span class="pos-label">${isDef?'守備':'攻撃'}</span><span class="pos-val ${dc}">${isDef?c.def:c.atk}</span>`; }
       header.appendChild(pos);
       card.appendChild(header);
     } else {
