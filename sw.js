@@ -1,5 +1,5 @@
 // 自動生成（build_web.py）。VERSION が変わると、変わったファイルだけを取得し直す
-const VERSION = '183-1797732148';
+const VERSION = '182-1797726478';
 const CACHE = 'game-files';
 const META = 'meta.json';
 const scope = self.registration.scope;
