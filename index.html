@@ -188,6 +188,8 @@ body:has(.modal-overlay) .fix-back, body:has(.modal-overlay) .fix-bar{display:no
 .zone-title{font-size:11px;color:var(--muted);margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;gap:4px;flex:0 0 auto;}
 .zl-ic{font-style:normal;margin-right:2px;}
 .zone-stats{display:none;}
+.gy-row{display:flex;align-items:stretch;gap:8px;}
+.gy-thumb{flex:0 0 auto;align-self:stretch;aspect-ratio:.707;min-width:40px;border-radius:3px;background:#1a1a2a center/cover no-repeat;border:1px solid var(--gold-dim);display:flex;align-items:center;justify-content:center;color:var(--muted);}
 .st-col{display:contents;}
 .zl-btn{display:inline-flex;align-items:center;padding:1px 6px;border:1px solid var(--gold-dim);border-radius:10px;background:rgba(255,226,122,0.08);color:var(--cream);white-space:nowrap;}
 .zl-btn::after{content:'🔍';font-size:9px;margin-left:3px;opacity:.8;}
@@ -7330,7 +7332,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v184';
+const APP_VERSION = 'v185';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -15461,13 +15463,17 @@ function renderModal(){
       list.appendChild(empty);
     }
     state.modal.graveyard.forEach(c=>{
-      const row = el('div');
+      const row = el('div'); row.className = 'gy-row';
       row.style.padding = '6px 8px';
       row.style.background = 'var(--panel2)';
       row.style.borderRadius = '5px';
       row.style.borderLeft = `3px solid ${c.type==='monster'?'var(--gold-dim)':c.type==='spell'?'var(--blue)':'var(--crimson)'}`;
       const typeLabel = {monster:'モンスター', spell:'魔法', trap:'罠'}[c.type];
-      row.innerHTML = `<strong style="font-size:13px;">${c.name}</strong> <span style="font-size:11px;color:var(--muted);">（${typeLabel}${c.type==='monster'?` ATK${c.atk}/DEF${c.def}`:''}）</span>` + (c.isFusion ? `<div style="font-size:11px;color:var(--muted);">素材: ${fusionRecipeText(c)}</div>` : '');
+      const body = el('div'); body.style.cssText = 'flex:1;min-width:0;';
+      body.innerHTML = `<strong style="font-size:13px;">${c.name}</strong> <span style="font-size:11px;color:var(--muted);">（${typeLabel}${c.type==='monster'?` ATK${c.atk}/DEF${c.def}`:''}）</span>` + (c.isFusion ? `<div style="font-size:11px;color:var(--muted);">素材: ${fusionRecipeText(c)}</div>` : '');
+      const _art = c.art || ((typeof CARD_ARTS!=='undefined') ? CARD_ARTS[c.id] : null);   // 左に、行の高さいっぱいのカード画像
+      const th = el('div','gy-thumb'); if(_art) th.style.backgroundImage = `url('${_art}')`; else th.textContent = '🂠';
+      row.appendChild(th); row.appendChild(body);
       row.style.cursor = 'pointer';
       row.onclick = ()=>showCardDetail(c, state.modal);
       list.appendChild(row);
