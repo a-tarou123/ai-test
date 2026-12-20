@@ -1979,7 +1979,6 @@ const CARD_BACK = {
 // カード名 → GIF。エクセル（カード名・GIFファイル名）から作る。同じGIFを複数のカードで使い回せる。
 const CARD_GIFS = {
   '魔道の申し子アイリス': 'gif/g_164240ac9c.gif',
-  '魔兵器みのり': 'gif/g_0694d7b96c.gif',
 };
 try{ const _setDpr = ()=>document.documentElement.style.setProperty('--dpr', String(window.devicePixelRatio||1)); _setDpr(); window.addEventListener('resize', _setDpr); }catch(e){}
 const PLAYER_PORTRAIT = 'img08/player_portrait_PLAYER_PORTRAIT.webp';
@@ -3277,7 +3276,7 @@ function fdTimerEl(key){
 }
 // 判定結果の演出：宣言した側と異議を唱えた側のキャラがぶつかり、勝ったほうが押しのけて表示される（スマホ=縦：自分は下から上へ／相手は上から下へ、PC=横：自分は左から／相手は右から）
 function showClashResult(winnerIdx, valid){
-  const text = valid ? '待った！' : '却下！', kind = valid ? 'ok' : 'ng';
+  const text = valid ? '通った！' : '却下！', kind = valid ? 'ok' : 'ng';
   return new Promise(res=>{
     try{
       const lv = fxLevel();
@@ -3685,7 +3684,7 @@ async function runDeclarationFlow(info){
 
 (function(){ const _rdf = runDeclarationFlow; window.runDeclarationFlow = runDeclarationFlow = async function(info){
   const r = await _rdf(info);
-  try{ if(r && !r.lightNg){ if(r.objected){ await showClashResult(r.valid ? info.declarerIdx : 1-info.declarerIdx, r.valid); } else { await fxStamp(r.valid ? '待った！' : '却下！', r.valid ? 'ok' : 'ng', 800); } } else if(r && r.lightNg){ await fxStamp('却下！', 'ng', 800); } }catch(e){}
+  try{ if(r && !r.lightNg){ if(r.objected){ await showClashResult(r.valid ? info.declarerIdx : 1-info.declarerIdx, r.valid); } else { await fxStamp(r.valid ? '通った！' : '却下！', r.valid ? 'ok' : 'ng', 800); } } else if(r && r.lightNg){ await fxStamp('却下！', 'ng', 800); } }catch(e){}
   return r;
 }; })();
 
@@ -6605,7 +6604,7 @@ function fxStateApply(prev){
     });
   } catch(err){ console.error('fxStateApply', err); }
 }
-// 大きなスタンプ文字（異議あり！／待った！／却下！）
+// 大きなスタンプ文字（異議あり！／通った！／却下！）
 function fxStamp(text, kind, ms){
   return new Promise(res=>{
     if(!fxOk()){ res(); return; }
@@ -7322,7 +7321,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v182';
+const APP_VERSION = 'v180';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
