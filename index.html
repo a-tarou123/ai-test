@@ -188,7 +188,7 @@ body:has(.modal-overlay) .fix-back, body:has(.modal-overlay) .fix-bar{display:no
 .zone-title{font-size:11px;color:var(--muted);margin-bottom:4px;display:flex;justify-content:space-between;align-items:center;gap:4px;flex:0 0 auto;}
 .zl-ic{font-style:normal;margin-right:2px;}
 .zone-stats{display:none;}
-.field-row{position:relative;}
+.st-col{display:contents;}
 .zl-btn{display:inline-flex;align-items:center;padding:1px 6px;border:1px solid var(--gold-dim);border-radius:10px;background:rgba(255,226,122,0.08);color:var(--cream);white-space:nowrap;}
 .zl-btn::after{content:'🔍';font-size:9px;margin-left:3px;opacity:.8;}
 .zl-plain{display:inline-flex;align-items:center;white-space:nowrap;padding:1px 2px;}
@@ -611,7 +611,9 @@ button.primary:hover{background:var(--gold);}
   .zone-title{flex-wrap:wrap;row-gap:2px;font-size:9.5px;}
   .zl-btn{padding:1px 4px;} .zl-btn::after{display:none;}
   .zone-title .zl-pc{display:none;}
-  .zone-stats{display:flex;position:absolute;right:0;top:0;width:calc((100vw - 38px)*0.43);bottom:calc(((100vw - 38px)*0.43 - 6px)/3*1.42 + 2px);align-items:center;justify-content:space-between;gap:2px;z-index:2;}
+  .st-col{display:block;position:relative;flex:0 0 auto;width:calc((100vw - 38px)*0.43);}
+  .st-col>.slot-group{width:100%;}
+  .zone-stats{display:flex;position:absolute;left:0;right:0;bottom:100%;margin-bottom:4px;justify-content:space-between;gap:2px;z-index:2;}
   .zone-stats .zl-btn{padding:0 3px;font-size:10px;line-height:15px;}
   .zone-stats .zl-ic{margin-right:1px;font-size:10px;}
   .zl-btn{box-shadow:0 0 0 1px rgba(255,226,122,.25) inset;}
@@ -7328,7 +7330,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v183';
+const APP_VERSION = 'v184';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -8614,7 +8616,6 @@ function renderZone(player, ownerIdx){
   });
 
   fieldRow.appendChild(mGroup);
-  fieldRow.appendChild(stGroup);
   // スマホ：EX・手札・墓地・除外を、アイコンと枚数だけで魔法罠ゾーンの上の空きに表示（除外は0枚でも常に表示）
   const stats = el('div','zone-stats');
   const addStat = (w, ic, n, onclick)=>{
@@ -8627,7 +8628,8 @@ function renderZone(player, ownerIdx){
   addStat('手札','🖐', (player.hand||[]).length, (state.cpu && ownerIdx===1) ? ()=>showOpponentHand(player) : null);
   addStat('墓地','🪦', player.graveyard.length, ()=>showGraveyard(player));
   addStat('除外','🌀', player.banished.length, ()=>showBanished(player));
-  fieldRow.appendChild(stats);
+  const stCol = el('div','st-col'); stCol.appendChild(stats); stCol.appendChild(stGroup);   // 魔法罠ゾーンのすぐ上に統計を置くための入れ物（PCでは無効）
+  fieldRow.appendChild(stCol);
   zone.appendChild(fieldRow);
 
   return zone;
