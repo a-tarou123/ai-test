@@ -570,6 +570,13 @@ button.primary:hover{background:var(--gold);}
   max-height:85vh;overflow-y:auto;-webkit-overflow-scrolling:touch;
 }
 .modal h2{margin:0 0 10px;font-size:16px;color:var(--gold);}
+.modal h2.name-plate{--np:#8fa3bd;text-align:center;font-size:17px;letter-spacing:.02em;padding:8px 12px;margin:0 0 12px;border-radius:10px;border:1px solid var(--np);
+  background:linear-gradient(135deg,rgba(40,70,120,.75),rgba(12,22,44,.95) 50%,rgba(40,70,120,.75));
+  box-shadow:inset 0 0 0 3px #0a1020, inset 0 0 0 4px var(--np), 0 0 14px color-mix(in srgb,var(--np) 40%, transparent);
+  text-shadow:0 0 8px color-mix(in srgb,var(--np) 60%, transparent), 0 1px 2px #000;}
+.detail-row.row3{gap:6px;flex-wrap:wrap;}
+.detail-row.row3 .r3i{flex:1 1 0;min-width:0;white-space:nowrap;text-align:center;}
+.detail-row.row3 .r3i i{font-style:normal;opacity:.75;margin-right:6px;}
 .modal p{font-size:13px;color:var(--cream);line-height:1.5;}
 .modal-actions{display:flex;gap:8px;margin-top:14px;justify-content:flex-end;}
 /* スマホ：操作エリアの左下にキャラ（バストアップ）枠。ボタンは右に詰める */
@@ -7344,7 +7351,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v189';
+const APP_VERSION = 'v190';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -14476,11 +14483,15 @@ function renderModal(){
   const modal = el('div','modal');
   const h = el('h2'); h.textContent = state.modal.title;
   { const dc = state.modal.detailCard;   // カード詳細：ドット絵（GIF）があるモンスターは、名前の左に表示
+    if(dc){   // 名前枠（レアリティで枠の色が変わる）
+      const rc = {N:'#8fa3bd', R:'#7fb2ff', SR:'#ffd75a', UR:'#ff8de0'}[dc.rarity] || '#8fa3bd';
+      h.className = 'name-plate'; h.style.setProperty('--np', rc);
+    }
     if(dc && dc.type==='monster' && CARD_GIFS[dc.name]){
       h.textContent = ''; h.style.cssText += ';display:flex;align-items:center;gap:8px;';
       const gi = document.createElement('img'); gi.src = CARD_GIFS[dc.name]; gi.alt = ''; gi.draggable = false;
-      gi.style.cssText = 'height:112px;width:112px;margin:-8px 0;flex:0 0 auto;image-rendering:pixelated;object-fit:contain;';
-      const nm = document.createElement('span'); nm.textContent = state.modal.title; nm.style.minWidth = '0';
+      gi.style.cssText = 'height:112px;width:112px;margin:-8px -22px -8px -14px;flex:0 0 auto;image-rendering:pixelated;object-fit:contain;';
+      const nm = document.createElement('span'); nm.textContent = state.modal.title; nm.style.cssText = 'min-width:0;flex:1;text-align:center;';
       h.appendChild(gi); h.appendChild(nm);
     } }
 
@@ -15541,9 +15552,11 @@ function renderModal(){
       modal.appendChild(img);
     }
     const typeLabel = {monster:'モンスター', spell:'魔法', trap:'罠'}[c.type];
-    const typeRow = el('div','detail-row');
-    typeRow.innerHTML = `<span>種類</span><span>${typeLabel}</span>`;
-    modal.appendChild(typeRow);
+    const row3 = el('div','detail-row row3');   // 種類・属性・コストを一行に
+    const r3 = (k,v)=>{ const sp = el('span','r3i'); sp.innerHTML = `<i>${k}</i>${v}`; row3.appendChild(sp); };
+    r3('種類', typeLabel);
+    if(c.type==='monster'){ if(c.attribute) r3('属性', ATTRIBUTE_LABELS[c.attribute]||c.attribute); r3('コスト', c.cost); }
+    modal.appendChild(row3);
     if(c.rarity){
       const rarLabel = {N:'ノーマル', R:'レア', SR:'スーパーレア', UR:'ウルトラレア'}[c.rarity] || c.rarity;
       const rarColor = {N:'var(--cream)', R:'#9fc7ff', SR:'#ffd75a', UR:'#ff8de0'}[c.rarity] || 'var(--cream)';
@@ -15562,19 +15575,11 @@ function renderModal(){
         box.innerHTML = `<div class="stat-break-title">${lab}の内訳（${ls[0].v} → ${c[st]}）</div>` + ls.slice(1).map(l=>`<div class="stat-break-row"><span>${l.k}</span><b class="${l.cls}">${l.v}</b></div>`).join('');
         modal.appendChild(box);
       });
-      if(c.attribute){
-        const attrRow = el('div','detail-row');
-        attrRow.innerHTML = `<span>属性</span><span>${ATTRIBUTE_LABELS[c.attribute]||c.attribute}</span>`;
-        modal.appendChild(attrRow);
-      }
       if(c.race){
         const raceRow = el('div','detail-row');
         raceRow.innerHTML = `<span>種族</span><span>${c.race}${c.isTuner?'（チューナー）':''}</span>`;
         modal.appendChild(raceRow);
       }
-      const costRow = el('div','detail-row');
-      costRow.innerHTML = `<span>コスト</span><span>${c.cost}</span>`;
-      modal.appendChild(costRow);
       const need = costTributes(c.cost);
       if(c.isFusion || c.isSynchro){
         // エクストラデッキのモンスター: 召喚条件を融合・シンクロに分けて表示（できない方は「-」）
