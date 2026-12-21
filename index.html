@@ -398,7 +398,14 @@ body:has(.modal-overlay) .fix-back, body:has(.modal-overlay) .fix-bar{display:no
   50%{transform:scale(0.94);}
 }
 .card-name{font-size:12px;color:var(--cream);line-height:1.2;font-weight:600;text-shadow:0 1px 3px rgba(0,0,0,0.9);}
-.card-name.hand-name{font-size:10px;text-align:center;}
+.card-name.hand-name{font-size:10px;text-align:center;margin-top:15px;}
+.hand-mini{position:absolute;z-index:2;font-weight:800;line-height:1;border-radius:3px;background:rgba(0,0,0,0.62);padding:2px 4px;font-size:11px;text-shadow:0 1px 2px rgba(0,0,0,.9);pointer-events:none;}
+.hm-cost{top:3px;left:3px;width:16px;height:16px;padding:0;border-radius:50%;background:var(--gold-dim);color:#0a0e14;display:flex;align-items:center;justify-content:center;font-size:10px;text-shadow:none;}
+.hm-atk{top:3px;right:3px;color:var(--gold);}
+.hm-def{bottom:3px;left:3px;color:#9fd0ff;}
+.hand-mini.stat-up{color:#7dff9a} .hand-mini.stat-down{color:#ff7d7d}
+.hm-type{top:3px;left:3px;font-size:11px;}
+.hm-spell{color:#9fc7ff;} .hm-trap{color:#ff9aa8;}
 .hand-cost-badge{
   position:absolute;top:2px;left:2px;
   background:rgba(0,0,0,0.65);
@@ -597,6 +604,10 @@ button.primary:hover{background:var(--gold);}
   .card-stats.field-stats b{font-size:10px;}
   .card-stats.field-stats span{gap:1px;}
   .card-name{font-size:9px;}
+  .card-name.hand-name{margin-top:12px;}
+  .hand-mini{font-size:9px;padding:1px 3px;}
+  .hm-cost{width:12px;height:12px;font-size:8px;top:2px;left:2px;}
+  .hm-atk{top:2px;right:2px;} .hm-def{bottom:2px;left:2px;} .hm-type{top:2px;left:2px;font-size:9px;}
   .card-stats{font-size:8.5px;}
   .field-cost-badge{width:12px;height:12px;font-size:8px;}
   .card-text{font-size:8px;max-height:26px;}
@@ -3063,6 +3074,7 @@ const FREE_DECL_WHEN = {
   spellTrapLeave: true, // 相手の魔法・罠で、自分のモンスターが破壊・除外・バウンスなどで場を離れるとき（効果の無効）
   monsterFxLeave: true, // 相手のモンスター効果で、自分のモンスターが破壊・除外・バウンスなどで場を離れるとき（効果の無効）
   attack: false,        // 自分が攻撃するとき（「自由宣言で攻撃する」）
+  attackWeak: true,     // 自分が攻撃するとき、相手モンスターのほうが強くて勝てない場合に、自由宣言（攻撃力アップなど）で逆転を狙える（CPU戦のみ）
   activate: false       // 自分が魔法・罠を発動するとき（「自由宣言で発動する」）
 };
 // 1試合あたりの回数（宣言＝自由宣言をする回数、異議＝相手の宣言に異議を唱える回数。プレイヤー・CPUとも同じ）。あとで変更可
@@ -7332,7 +7344,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v185';
+const APP_VERSION = 'v188';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -8738,10 +8750,13 @@ function renderCard(c, ctx){
             card.appendChild(bdg);
           } } 
       } else {
-        const costBadge = el('div','hand-cost-badge');
-        costBadge.textContent = (c.attribute ? `C${c.cost} / ${ATTRIBUTE_LABELS[c.attribute]||c.attribute}` : `C${c.cost}`) + (c.race ? ` / ${c.race}` : '');
-        card.appendChild(costBadge);
+        // 手札：絵を隠さないよう、左上=コスト／右上=攻撃力／左下=守備力 だけを小さく表示（属性・種族は詳細で確認）
+        const hc = el('div','hand-mini hm-cost'); hc.textContent = c.cost != null ? c.cost : ''; card.appendChild(hc);
+        const ha = el('div','hand-mini hm-atk '+statDiffClass(c,'atk')); ha.textContent = c.atk; card.appendChild(ha);
+        const hd = el('div','hand-mini hm-def '+statDiffClass(c,'def')); hd.textContent = c.def; card.appendChild(hd);
       }
+    } else if(isHand){
+      const ht = el('div','hand-mini hm-type '+(c.type==='spell'?'hm-spell':'hm-trap')); ht.textContent = c.type==='spell' ? '魔' : '罠'; card.appendChild(ht);
     } else if(!isHand){
       const txt = el('div','card-text');
       txt.textContent = c.effect;
@@ -8831,7 +8846,7 @@ function onCardClick(c, ctx){
       }
       const attackerUid = sel.attackerUid;
       const targetUid = c.uid;
-      state.selection = null;
+      state.selection = null; state._fdWeakSkip = false;
       if(freeDeclOk() && FREE_DECL_WHEN.attack){
         offerAttackChoice(attackerUid, targetUid);
       } else {
@@ -10735,7 +10750,33 @@ function declareAttack(attackerUid, targetUid){
   declareAttackCore(attackerUid, targetUid);
 }
 
+// 自分の攻撃で、相手モンスターのほうが強い（このままだと勝てない）とき、自由宣言を出せる（攻撃力アップなど）。相手に異議がなければ、それで倒せる
+function weakAttackOffer(attackerUid, targetUid){
+  if(state._fdWeakSkip){ state._fdWeakSkip = false; return false; }
+  if(!(FREE_DECL_WHEN.attackWeak && state.cpu && !state.pvp && state.current===0 && freeDeclOk() && fdLeft(0).declare>0)) return false;
+  const a = me().field.find(c=>c && c.uid===attackerUid), t = targetUid ? foe().field.find(c=>c && c.uid===targetUid) : null;
+  if(!a || !t) return false;
+  const wins = t.position==='defense' ? a.atk > t.def : a.atk >= t.atk;
+  if(wins) return false;
+  const tStat = t.position==='defense' ? `DEF ${t.def}` : `ATK ${t.atk}`;
+  const go = (res)=>{ state._fdWeakSkip = true; resolveFreeDeclareAttack(attackerUid, targetUid, res); };
+  const ask = ()=>showModal('自由宣言で攻撃力を上げますか？',
+    `${a.name}（ATK ${a.atk}）が${t.name}（${tStat}・${t.position==='defense'?'守備':'攻撃'}表示）を攻撃します。このままでは勝てません。\n自由宣言（攻撃力アップなど）をして、相手に異議がなければ、倒せるかもしれません。`,
+    ()=>{ closeModal(); openFreeDeclareModal({
+        title: `${a.name}の自由宣言（攻撃を通す）`,
+        scene: `${a.name}（ATK${a.atk}）が、自分より強い${t.name}（${tStat}）に攻撃しようとする状況`,
+        actorCard: a, targetCard: t,
+        allowedEffects: ['atkUp', t.position==='defense' ? 'defDown' : 'atkDown'],
+        declarerIdx: 0,
+        onResolve: (result)=>{ if(result===FREE_DECLARE_CANCELLED){ ask(); return; } go(result || null); }
+      }); },
+    {okLabel:'🎤 自由宣言する', cancelLabel:'そのまま攻撃する', onCancel:()=>{ closeModal(); state._fdWeakSkip = true; declareAttackCore(attackerUid, targetUid); }});
+  ask();
+  return true;
+}
+
 function declareAttackCore(attackerUid, targetUid){
+  if(weakAttackOffer(attackerUid, targetUid)) return;
   state._atkUid = attackerUid;
   const defenderIdx = opp();
   const defender = state.players[defenderIdx];
@@ -14434,6 +14475,15 @@ function renderModal(){
   const overlay = el('div','modal-overlay');
   const modal = el('div','modal');
   const h = el('h2'); h.textContent = state.modal.title;
+  { const dc = state.modal.detailCard;   // カード詳細：ドット絵（GIF）があるモンスターは、名前の左に表示
+    if(dc && dc.type==='monster' && CARD_GIFS[dc.name]){
+      h.textContent = ''; h.style.cssText += ';display:flex;align-items:center;gap:8px;';
+      const gi = document.createElement('img'); gi.src = CARD_GIFS[dc.name]; gi.alt = ''; gi.draggable = false;
+      gi.style.cssText = 'height:56px;width:56px;flex:0 0 auto;image-rendering:pixelated;object-fit:contain;';
+      const nm = document.createElement('span'); nm.textContent = state.modal.title; nm.style.minWidth = '0';
+      h.appendChild(gi); h.appendChild(nm);
+    } }
+
   modal.appendChild(h);
 
   if(state.modal.choices){
