@@ -7344,7 +7344,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v188';
+const APP_VERSION = 'v189';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -14479,7 +14479,7 @@ function renderModal(){
     if(dc && dc.type==='monster' && CARD_GIFS[dc.name]){
       h.textContent = ''; h.style.cssText += ';display:flex;align-items:center;gap:8px;';
       const gi = document.createElement('img'); gi.src = CARD_GIFS[dc.name]; gi.alt = ''; gi.draggable = false;
-      gi.style.cssText = 'height:56px;width:56px;flex:0 0 auto;image-rendering:pixelated;object-fit:contain;';
+      gi.style.cssText = 'height:112px;width:112px;margin:-8px 0;flex:0 0 auto;image-rendering:pixelated;object-fit:contain;';
       const nm = document.createElement('span'); nm.textContent = state.modal.title; nm.style.minWidth = '0';
       h.appendChild(gi); h.appendChild(nm);
     } }
