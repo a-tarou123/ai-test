@@ -7351,7 +7351,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v190';
+const APP_VERSION = 'v191';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -14488,10 +14488,10 @@ function renderModal(){
       h.className = 'name-plate'; h.style.setProperty('--np', rc);
     }
     if(dc && dc.type==='monster' && CARD_GIFS[dc.name]){
-      h.textContent = ''; h.style.cssText += ';display:flex;align-items:center;gap:8px;';
+      h.textContent = ''; h.style.position = 'relative';   // ドット絵は名前枠に重ねて表示（枠の高さは名前1行ぶんのまま）
       const gi = document.createElement('img'); gi.src = CARD_GIFS[dc.name]; gi.alt = ''; gi.draggable = false;
-      gi.style.cssText = 'height:112px;width:112px;margin:-8px -22px -8px -14px;flex:0 0 auto;image-rendering:pixelated;object-fit:contain;';
-      const nm = document.createElement('span'); nm.textContent = state.modal.title; nm.style.cssText = 'min-width:0;flex:1;text-align:center;';
+      gi.style.cssText = 'position:absolute;left:2px;top:50%;transform:translateY(-36%);height:112px;width:112px;z-index:3;pointer-events:none;image-rendering:pixelated;object-fit:contain;';
+      const nm = document.createElement('span'); nm.textContent = state.modal.title; nm.style.cssText = 'display:block;min-width:0;text-align:center;padding-left:56px;';
       h.appendChild(gi); h.appendChild(nm);
     } }
 
