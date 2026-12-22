@@ -200,6 +200,11 @@ body:has(.modal-overlay) .fix-back, body:has(.modal-overlay) .fix-bar{display:no
 .slot-group.monster-group .slot .card.is-defense{position:absolute;left:50%;top:50%;width:calc(var(--sh) * var(--cr));height:var(--sh);translate:-50% -50%;rotate:90deg;scale:var(--ds);transform:none;}
 /* 攻撃表示のカードは手札と同じ縦横比（枠より少し細い） */
 .slot > .info-btn.slot-info{position:absolute;bottom:3px;right:4px;z-index:6;}
+/* 効果耐性などのマーク：ⓘ（14px）の上に、同じ大きさの丸アイコンを下から順に積む */
+.card-marks{position:absolute;right:3px;bottom:18px;display:flex;flex-direction:column-reverse;gap:2px;z-index:6;pointer-events:none;}
+.slot > .card-marks.slot-marks{right:4px;bottom:19px;}
+.card-marks .mk{position:relative;width:14px;height:14px;border-radius:50%;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;font-size:9px;line-height:1;box-shadow:0 0 0 1px rgba(255,255,255,0.18) inset;}
+.card-marks .mk small{position:absolute;right:-4px;bottom:-4px;font-size:7px;line-height:1;background:#000;color:#ffd75a;border-radius:4px;padding:0 2px;}
 .slot-group.monster-group .slot .card:not(.is-defense){width:calc(var(--sh) * var(--cr));height:100%;flex:0 0 auto;}
 
 
@@ -7384,7 +7389,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v196';
+const APP_VERSION = 'v199';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -8289,6 +8294,71 @@ function fxAtRect(rect, cls, life){
   setTimeout(()=>{ fx.remove(); }, life || 800);
 }
 
+// 対象になるカードへ向かう赤い曲線の矢印（攻撃・破壊・除外・無効化など）。srcUid のカードが見つからないときは srcOwner のLP帯から出す
+function fxTargetArrow(srcUid, tgtUid, o){
+  o = o || {};
+  try{
+    if(!fxOk()) return false;
+    const layer = document.getElementById('fxLayer'); if(!layer) return false;
+    const tEl = findCardEl(tgtUid); if(!tEl) return false;
+    const key = srcUid+'>'+tgtUid, now = Date.now();
+    if(window._arrowLast && window._arrowLast.k===key && now-window._arrowLast.t<900) return false;
+    window._arrowLast = {k:key, t:now};
+    const tr = tEl.getBoundingClientRect(); if(!tr.width) return false;
+    let sx, sy;
+    const sEl = srcUid && srcUid!==tgtUid ? findCardEl(srcUid) : null;
+    if(sEl){ const r = sEl.getBoundingClientRect(); sx = r.left+r.width/2; sy = r.top+r.height/2; }
+    else{
+      const bn = o.srcOwner!=null ? document.querySelector(`.lp-banner[data-owner="${o.srcOwner}"]`) : null;
+      if(bn){ const r = bn.getBoundingClientRect(); sx = r.left+r.width/2; sy = r.top+r.height/2; }
+      else{ sx = window.innerWidth/2; sy = tr.top + tr.height/2 + (tr.top > window.innerHeight/2 ? 260 : -260); }
+    }
+    const tx = tr.left+tr.width/2, ty = tr.top+tr.height/2;
+    const dx = tx-sx, dy = ty-sy, len = Math.hypot(dx,dy); if(len<8) return false;
+    const nx = -dy/len, ny = dx/len, bend = Math.min(60, len*0.22) * (dx>=0 ? 1 : -1);
+    const cx = (sx+tx)/2 + nx*bend, cy = (sy+ty)/2 + ny*bend;
+    const ex = tx - (tx-cx)/Math.hypot(tx-cx,ty-cy)*Math.min(tr.width,tr.height)*0.18, ey = ty - (ty-cy)/Math.hypot(tx-cx,ty-cy)*Math.min(tr.width,tr.height)*0.18;   // 矢じりはカードの中心の少し手前
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS,'svg');
+    svg.setAttribute('class','fx-arrow'); svg.style.cssText = `position:fixed;left:0;top:0;width:${window.innerWidth}px;height:${window.innerHeight}px;overflow:visible;pointer-events:none;`;
+    // 矢印の線は、根もと（手前）が薄く細く、矢じり（奥）に向かって濃く太くなる残像のような形（カードの移動と同じ見え方）
+    const gid = 'fxag'+(window._fxagN = (window._fxagN||0)+1);
+    const defs = document.createElementNS(NS,'defs'), lg = document.createElementNS(NS,'linearGradient');
+    lg.setAttribute('id',gid); lg.setAttribute('gradientUnits','userSpaceOnUse'); lg.setAttribute('x1',sx); lg.setAttribute('y1',sy); lg.setAttribute('x2',ex); lg.setAttribute('y2',ey);
+    [[0,0],[0.4,0.45],[1,1]].forEach(([o,a])=>{ const st = document.createElementNS(NS,'stop'); st.setAttribute('offset',o); st.setAttribute('stop-color','#ff2d3b'); st.setAttribute('stop-opacity',a); lg.appendChild(st); });
+    defs.appendChild(lg); svg.appendChild(defs);
+    const g = document.createElementNS(NS,'g'); g.style.filter = 'drop-shadow(0 0 5px rgba(255,40,60,.9))';
+    const rib = document.createElementNS(NS,'path'); rib.setAttribute('fill',`url(#${gid})`);
+    const head = document.createElementNS(NS,'polygon'); head.setAttribute('fill','#ff2d3b');
+    g.appendChild(rib); g.appendChild(head); svg.appendChild(g); layer.appendChild(svg);
+    const Q = t=>[(1-t)*(1-t)*sx+2*(1-t)*t*cx+t*t*ex, (1-t)*(1-t)*sy+2*(1-t)*t*cy+t*t*ey];
+    const Dv = t=>{ const x = 2*(1-t)*(cx-sx)+2*t*(ex-cx), y = 2*(1-t)*(cy-sy)+2*t*(ey-cy), l = Math.hypot(x,y)||1; return [x/l,y/l]; };
+    const hs = 20;
+    const build = p=>{
+      const N = Math.max(3, Math.round(30*p)), L = [], R = [];
+      for(let i=0;i<=N;i++){ const t = p*i/N, [x,y] = Q(t), [tx,ty] = Dv(t), w = 2 + 7*(i/N); L.push((x-ty*w).toFixed(1)+' '+(y+tx*w).toFixed(1)); R.push((x+ty*w).toFixed(1)+' '+(y-tx*w).toFixed(1)); }
+      rib.setAttribute('d','M'+L.join(' L')+' L'+R.reverse().join(' L')+'Z');
+      const [hx,hy] = Q(p), [dx2,dy2] = Dv(p), ang = Math.atan2(dy2,dx2), pt = (a2,r)=>`${(hx+Math.cos(a2)*r).toFixed(1)},${(hy+Math.sin(a2)*r).toFixed(1)}`;
+      head.setAttribute('points', `${(hx+dx2*hs*0.9).toFixed(1)},${(hy+dy2*hs*0.9).toFixed(1)} ${pt(ang+2.5,hs)} ${pt(ang-2.5,hs)}`);
+    };
+    build(0.02);
+    // 対象のカードを赤い枠でも囲む
+    const ring = document.createElement('div'); ring.className = 'fx-arrow-ring';
+    ring.style.cssText = `position:fixed;left:${tr.left-3}px;top:${tr.top-3}px;width:${tr.width+6}px;height:${tr.height+6}px;border:3px solid #ff2d3b;border-radius:8px;box-shadow:0 0 12px 3px rgba(255,40,60,.85);pointer-events:none;opacity:0;`;
+    layer.appendChild(ring);
+    const ms = o.ms || 500, grow = 150;   // 矢印が伸びる時間（以前の2倍の速さ）
+    const t0 = performance.now();
+    const step = now=>{ const k = Math.min(1,(now-t0)/grow); build(Math.max(0.02, 1-(1-k)*(1-k))); if(k<1 && svg.isConnected) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+    if(g.animate){
+      g.animate([{opacity:1},{opacity:1,offset:.4},{opacity:.4,offset:.6},{opacity:1,offset:.78},{opacity:0}], {duration:ms, delay:grow, fill:'forwards'});
+      ring.animate([{opacity:0},{opacity:1,offset:.25},{opacity:.4,offset:.5},{opacity:1,offset:.7},{opacity:0}], {duration:ms+grow, fill:'forwards'});
+    } else { ring.style.opacity = 1; }
+    setTimeout(()=>{ svg.remove(); ring.remove(); }, ms+grow+250);
+    return true;
+  }catch(e){ return false; }
+}
+
 function fxOnCard(uid, cls, life){
   if(cls==='fx-summon'){ // 効果による特殊召喚でも、エースのカットインを出す（通常召喚・融合・シンクロは別の場所で出していて、重複は aceSummonCutIn 側で防ぐ）
     try{
@@ -8399,6 +8469,29 @@ function fxPointAnim(cls, x, y, size, color, kind){
 }
 // 攻撃の突進。done() は「ぶつかった瞬間」に呼ばれ、戦闘結果の反映はそこで行う。
 function playAttackRush(attackerUid, targetUid, direct, done){
+  // 攻撃の対象がどのカードかわかるよう、突進の前に赤い矢印を見せる
+  let started = false; const go = ()=>{ if(started) return; started = true; playAttackRushCore(attackerUid, targetUid, direct, done); };
+  try{
+    if(fxOk()){
+      // 自由宣言・罠の選択画面が残っているときは、先にそれをスライドアウトで消してから矢印を出す
+      fxDismissModal(()=>{ try{ if(targetUid && fxTargetArrow(attackerUid, targetUid, {ms:500})){ setTimeout(go, 350); return; } }catch(e){} go(); });
+      return;
+    }
+  }catch(e){}
+  go();
+}
+// 選択済み（state.modal が空）なのに画面にまだ残っているモーダルを、グラデーション変化しながら下へスライドアウトして消す
+function fxDismissModal(cb){
+  try{
+    const ov = !state.modal ? document.querySelector('.modal-overlay') : null;
+    if(!ov || !ov.animate){ cb(); return; }
+    const m = ov.querySelector('.modal');
+    ov.animate([{opacity:1},{opacity:0}], {duration:320, easing:'ease-in', fill:'forwards'});
+    if(m) m.animate([{transform:'translateY(0)', opacity:1, filter:'brightness(1) hue-rotate(0deg)'},{transform:'translateY(44px)', opacity:0, filter:'brightness(1.9) hue-rotate(45deg)'}], {duration:320, easing:'ease-in', fill:'forwards'});
+    setTimeout(()=>{ try{ ov.remove(); }catch(e){} cb(); }, 330);
+  }catch(e){ cb(); }
+}
+function playAttackRushCore(attackerUid, targetUid, direct, done){
   const lvl = fxLevel();
   const layer = document.getElementById('cutinLayer');
   const aEl = findCardEl(attackerUid);
@@ -8628,6 +8721,8 @@ function renderZone(player, ownerIdx){
       // ⓘ（詳細）は、カードの中ではなく枠（置き場所）の右下に固定する。守備表示で横向きにしても、カードの端で切れたり動いたりしない
       const ib = cardEl.querySelector(':scope > .info-btn');
       if(ib){ slot.appendChild(ib); ib.classList.add('slot-info'); }
+      const mkEl = cardEl.querySelector(':scope > .card-marks');   // 守備表示で横向きになっても向きが変わらないよう、ⓘと同じく枠に付ける
+      if(mkEl){ slot.appendChild(mkEl); mkEl.classList.add('slot-marks'); }
     } else {
       slot.textContent = 'モンスター';
       slot.classList.add('empty');
@@ -8703,9 +8798,10 @@ function renderCard(c, ctx){
   const card = el('div','card'+(c._fxHide?' fx-hidden':'')+(isFaceDown?' facedown':' '+c.type)+(ctx.locked?' locked':'')+extraClass+((!isFaceDown && c.rarity) ? ' rarity-'+c.rarity : ''));
   card.dataset.uid = c.uid;
   if(c.isFusion && !isFaceDown) card.classList.add('is-fusion');
-  if((c.effectProof||c.battleProof) && !isFaceDown && c.type==='monster'){ const pb = el('div','neg-badge proof-badge'); pb.textContent = c.effectProof&&c.battleProof ? '破壊耐性' : c.effectProof ? '効果耐性' : '戦闘耐性'; card.appendChild(pb); }
-  if((c.targetProof||c.auraTargetProof) && !c.effectNegated && !isFaceDown && c.type==='monster'){ const tb = el('div','neg-badge tproof-badge'); tb.textContent = '対象不可'; card.appendChild(tb); }
-  if(c.effectNegated && !isFaceDown){ card.classList.add('effect-negated'); const nb = el('div','neg-badge'); nb.textContent = '効果無効'; card.appendChild(nb); }
+  const marks = [];   // 文字ではなく、ⓘの上に小さなアイコンで積んで表示する（{ic:絵文字, t:説明, n:小さな数字}）
+  if((c.effectProof||c.battleProof) && !isFaceDown && c.type==='monster') marks.push(c.effectProof&&c.battleProof ? {ic:'🛡️',t:'破壊耐性'} : c.effectProof ? {ic:'✴️',t:'効果耐性'} : {ic:'⚔️',t:'戦闘耐性'});
+  if((c.targetProof||c.auraTargetProof) && !c.effectNegated && !isFaceDown && c.type==='monster') marks.push({ic:'🥷',t:'対象不可'});
+  if(c.effectNegated && !isFaceDown){ card.classList.add('effect-negated'); marks.push({ic:'🚫',t:'効果無効'}); }
 
   if(ctx.location==='field' && c.type==='monster' && c.position==='defense'){
     card.classList.add('is-defense');
@@ -8789,9 +8885,9 @@ function renderCard(c, ctx){
           if(da||dd){
             const up = (da>0||dd>0) && !(da<0||dd<0) ? 'up' : ((da<0||dd<0) && !(da>0||dd>0) ? 'down' : 'mix');
             const tags=[]; [ba,bd].forEach(b=>{ if(!b) return; if(b.aura&&!tags.includes('永')) tags.push('永'); if(b.turn&&!tags.includes('T')) tags.push('T'); if(b.perm&&!tags.includes('固')) tags.push('固'); });
-            const bdg = el('div','buff-badge buff-'+up);
-            bdg.textContent = (up==='up'?'▲':up==='down'?'▼':'◆') + tags.join('');
-            card.appendChild(bdg);
+            const tt = (up==='up'?'攻守アップ中':up==='down'?'攻守ダウン中':'攻守が変化中') + (tags.length?'（'+tags.map(x=>x==='永'?'永続':x==='T'?'このターン':'固定').join('・')+'）':'');
+            if(up==='up'||up==='mix') marks.push({ic:'⤴️',t:tt});
+            if(up==='down'||up==='mix') marks.push({ic:'⤵️',t:tt});
           } } 
       } else {
         // 手札：絵を隠さないよう、左上=コスト／右上=攻撃力／左下=守備力 だけを小さく表示（属性・種族は詳細で確認）
@@ -8816,7 +8912,12 @@ function renderCard(c, ctx){
 
   if(c.effectType==='specialWin' && !isFaceDown && (ctx.location==='field' || ctx.location==='spellTrap') && !c.effectNegated){ // 勝利までのターン数（○/20）
     const st = state._winMap && state._winMap[c.uid]; const n = st==null ? 0 : Math.max(0, state.turnCount - st), goal = c.effectValue||20;
-    const wb = el('div','win-badge'); wb.textContent = `⏳${n}/${goal}`; card.appendChild(wb);
+    marks.push({ic:'⏳',t:`勝利まで ${n}/${goal}`,n:n});
+  }
+  if(marks.length && ctx.location!=='hand' && !(ctx.location==='spellTrap' && isFaceDown)){
+    const mk = el('div','card-marks');
+    marks.forEach(m=>{ const d = el('span','mk'); d.textContent = m.ic; d.title = m.t; if(m.n!=null){ const sm = el('small'); sm.textContent = m.n; d.appendChild(sm); } mk.appendChild(d); });
+    card.appendChild(mk);
   }
   applySelectionStyle(card, c, ctx);
   card.addEventListener('click', ()=>onCardClick(c, ctx));
@@ -15715,6 +15816,16 @@ function fxBanner(ownerIdx, kind, text){
 function fxNegateFlash(){
   try{ const layer = document.getElementById('fxLayer'); if(!layer) return; const d=document.createElement('div'); d.className='fx-negate-flash'; layer.appendChild(d); setTimeout(()=>d.remove(),700); }catch(_){}
 }
+(function installFxArrows(){
+  // 効果が対象にしたカード（モンスター・伏せ/永続の魔法罠）へ矢印を出す。効果が実行される直前に呼ぶ
+  const wrapB = (name, before)=>{
+    const orig = window[name]; if(typeof orig!=='function') return;
+    window[name] = function(...a){ try{ if(typeof fxTargetArrow==='function') before(...a); }catch(_){} return orig.apply(this, a); };
+  };
+  wrapB('applyFieldPick', (c,ci,t)=>{ if(t && t.card) fxTargetArrow(c.uid, t.card.uid, {srcOwner:ci}); });
+  wrapB('applyEffect', (c,t,oi)=>{ if(t && t.uid){ if(['destroy','banish','bounce','negateEffect','takeControl','atkDown','defDown','toAttack','toDefense'].includes(c.effectType)) fxTargetArrow(c.uid, t.uid, {srcOwner:1-oi}); } });
+  wrapB('applySetDestroy', (c,t,oi)=>{ if(t && t.uid) fxTargetArrow(c.uid, t.uid, {srcOwner:1-oi}); });
+})();
 (function installFxBanners(){
   const wrap = (name, before, after)=>{
     const orig = window[name]; if(typeof orig!=='function') return;
