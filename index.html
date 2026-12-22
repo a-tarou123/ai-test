@@ -203,7 +203,11 @@ body:has(.modal-overlay) .fix-back, body:has(.modal-overlay) .fix-bar{display:no
 /* 効果耐性などのマーク：ⓘ（14px）の上に、同じ大きさの丸アイコンを下から順に積む */
 .card-marks{position:absolute;right:3px;bottom:18px;display:flex;flex-direction:column-reverse;gap:2px;z-index:6;pointer-events:none;}
 .slot > .card-marks.slot-marks{right:4px;bottom:19px;}
-.card-marks .mk{position:relative;width:14px;height:14px;border-radius:50%;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;font-size:9px;line-height:1;box-shadow:0 0 0 1px rgba(255,255,255,0.18) inset;}
+.card-marks .mk{position:relative;width:var(--icn);height:var(--icn);display:flex;align-items:center;justify-content:center;line-height:0;}
+:root{--icn:20px;}
+.ic-img{width:var(--icn);height:var(--icn);vertical-align:middle;display:inline-block;pointer-events:none;}
+.ic-img.ic-off{opacity:.45;}
+.zone-title .zl-ic .ic-img{width:18px;height:18px;margin-top:-2px;}
 .card-marks .mk small{position:absolute;right:-4px;bottom:-4px;font-size:7px;line-height:1;background:#000;color:#ffd75a;border-radius:4px;padding:0 2px;}
 .slot-group.monster-group .slot .card:not(.is-defense){width:calc(var(--sh) * var(--cr));height:100%;flex:0 0 auto;}
 
@@ -672,6 +676,8 @@ button.primary:hover{background:var(--gold);}
   /* スマホ：「デッキ残り」「手札(n)」の文字行は表示しない（EX/手札/墓地/除外はアイコンのチップで表示済み）。その分フィールドを上へ詰め、手札は下へ詰める */
   .zone-title{display:none;}
   /* ドット絵は元画像の2倍（画面のドット2つぶんで1ドット＝整数倍）。足元（枠の下端）がカードの下端から --gb だけ下になるように置く */
+  :root{--icn:calc(48px / var(--dpr, 2.5));}   /* ドット絵アイコン（48px）は画面のドット1つぶん＝整数倍で表示 */
+  .ic-img{image-rendering:pixelated;}
   :root{--gb:54px;--gh:calc(256px / var(--dpr, 2.5));}   /* --gb は描画のたびにゾーンの空きに合わせて上書き（fitGifSpace） */
   .card-gif{width:calc(var(--gw, 128) * 2px / var(--dpr, 2.5));top:calc(100% + var(--gb) - var(--gh) / 2)}
   .card.is-defense .card-gif{top:50%;left:calc(50% + (var(--sh) / 2 + var(--gb) - var(--gh) / 2) / var(--ds))}
@@ -2022,6 +2028,25 @@ const CARD_BACK = {
 
 // ==================== モンスターGIF（場にいるモンスターのカード中央に重ねて表示） ====================
 // カード名 → GIF。エクセル（カード名・GIFファイル名）から作る。同じGIFを複数のカードで使い回せる。
+/*UI_ICONS_BEGIN*/const UI_ICONS = {
+  hand: 'ui/hand.png',
+  grave: 'ui/grave.png',
+  banish: 'ui/banish.png',
+  ex: 'ui/ex.png',
+  surrender: 'ui/surrender.png',
+  settings: 'ui/settings.png',
+  log: 'ui/log.png',
+  view: 'ui/view.png',
+  proofAll: 'ui/proofAll.png',
+  proofEffect: 'ui/proofEffect.png',
+  proofBattle: 'ui/proofBattle.png',
+  proofTarget: 'ui/proofTarget.png',
+  negated: 'ui/negated.png',
+  up: 'ui/up.png',
+  down: 'ui/down.png',
+  hourglass: 'ui/hourglass.png',
+};/*UI_ICONS_END*/
+const icImg = (k, cls)=> UI_ICONS[k] ? `<img class="ic-img${cls?' '+cls:''}" src="${UI_ICONS[k]}" alt="" draggable="false">` : '';   // ドット絵のUIアイコン（48px）
 const FACEDOWN_GIF = 'gif/g_b0ad5a8b18.gif';   // 伏せている魔法・罠のドット絵（128x128・8コマ）。自分も相手も共通
 const CARD_GIFS = {
   '魔道の申し子アイリス': 'gif/g_164240ac9c.gif',
@@ -6784,19 +6809,19 @@ function renderCore(){
   info.innerHTML = `<div class="turn-info">ターン ${state.turnCount} — ${state.players[state.current].name}の番</div><div class="phase-label">${phaseLabel(state.phase)}</div>` + (state.pvpnet ? '<div id="pvn-timer"></div>' : '');
   const btnGroup = el('div','topbar-icons');
   const settingsBtn = el('button','icon-btn');
-  settingsBtn.innerHTML = '&#9881;';
+  settingsBtn.innerHTML = icImg('settings') || '&#9881;';
   settingsBtn.title = 'AI判定の設定';
   settingsBtn.onclick = ()=>openAiSettingsModal();
   const logBtn = el('button','icon-btn');
-  logBtn.innerHTML = '&#128220;';
+  logBtn.innerHTML = icImg('log') || '&#128220;';
   logBtn.title = 'ログを見る';
   logBtn.onclick = ()=>openLogViewer();
   const portraitBtn = el('button','icon-btn');
-  portraitBtn.innerHTML = document.body.classList.contains('portraits-hidden') ? '&#128100;&#8203;' : '&#128065;';
+  portraitBtn.innerHTML = icImg('view', document.body.classList.contains('portraits-hidden') ? 'ic-off' : '') || '&#128065;';
   portraitBtn.title = document.body.classList.contains('portraits-hidden') ? '立ち絵を表示' : '立ち絵を非表示';
   portraitBtn.onclick = ()=>{ document.body.classList.toggle('portraits-hidden'); render(); };
-  if(state.pvpnet){ const sb = el('button','icon-btn'); sb.innerHTML = '&#127987;'; sb.title = '降参'; sb.onclick = ()=>pvpnSurrenderAsk(); btnGroup.appendChild(sb); }
-  if(!state.pvpnet && !(state.modal && (state.modal.gameOver || state.modal.campaignResult))){ const sb = el('button','icon-btn'); sb.innerHTML = '&#127987;'; sb.title = '降参'; sb.onclick = ()=>soloSurrenderAsk(); btnGroup.appendChild(sb); }
+  if(state.pvpnet){ const sb = el('button','icon-btn'); sb.innerHTML = icImg('surrender') || '&#127987;'; sb.title = '降参'; sb.onclick = ()=>pvpnSurrenderAsk(); btnGroup.appendChild(sb); }
+  if(!state.pvpnet && !(state.modal && (state.modal.gameOver || state.modal.campaignResult))){ const sb = el('button','icon-btn'); sb.innerHTML = icImg('surrender') || '&#127987;'; sb.title = '降参'; sb.onclick = ()=>soloSurrenderAsk(); btnGroup.appendChild(sb); }
   btnGroup.appendChild(settingsBtn);
   btnGroup.appendChild(logBtn);
   btnGroup.appendChild(portraitBtn);
@@ -7389,7 +7414,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v199';
+const APP_VERSION = 'v200';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -8682,27 +8707,27 @@ function renderZone(player, ownerIdx){
   const zone = el('div','player-zone'+(isOpponent?' opponent':''));
   const title = el('div','zone-title');
   const gySpan = el('span');
-  gySpan.innerHTML = `<span class="gy-link zl-btn"><i class="zl-ic">🪦</i>墓地 ${player.graveyard.length}</span>`;
+  gySpan.innerHTML = `<span class="gy-link zl-btn"><i class="zl-ic">${icImg('grave')}</i>墓地 ${player.graveyard.length}</span>`;
   gySpan.style.cursor = 'pointer'; gySpan.className = 'zl-pc';
   gySpan.onclick = ()=>showGraveyard(player);
   const deckSpan = el('span');
   deckSpan.innerHTML = `<span class="gy-link zl-plain" style="cursor:default;"><i class="zl-ic">🂠</i>デッキ残り ${player.deck.length}</span>`;
   const exSpan = el('span');
-  exSpan.innerHTML = `<span class="gy-link zl-btn"><i class="zl-ic">✨</i>EX ${player.extraDeck.length}</span>`;
+  exSpan.innerHTML = `<span class="gy-link zl-btn"><i class="zl-ic">${icImg('ex')}</i>EX ${player.extraDeck.length}</span>`;
   exSpan.style.cursor = 'pointer'; exSpan.className = 'zl-pc';
   exSpan.onclick = ()=>showExtraDeck(player);
   title.appendChild(deckSpan);
   title.appendChild(exSpan);
   if(player.banished.length>0){
     const banSpan = el('span');
-    banSpan.innerHTML = `<span class="gy-link zl-btn"><i class="zl-ic">🌀</i>除外 ${player.banished.length}</span>`;
+    banSpan.innerHTML = `<span class="gy-link zl-btn"><i class="zl-ic">${icImg('banish')}</i>除外 ${player.banished.length}</span>`;
     banSpan.style.cursor = 'pointer'; banSpan.className = 'zl-pc';
     banSpan.onclick = ()=>showBanished(player);
     title.appendChild(banSpan);
   }
   if(state.cpu && ownerIdx===1){
     const handSpan = el('span');
-    handSpan.innerHTML = `<span class="gy-link zl-btn"><i class="zl-ic">🖐</i>手札 ${player.hand.length}枚</span>`;
+    handSpan.innerHTML = `<span class="gy-link zl-btn"><i class="zl-ic">${icImg('hand')}</i>手札 ${player.hand.length}枚</span>`;
     handSpan.style.cursor = 'pointer'; handSpan.className = 'zl-pc';
     handSpan.onclick = ()=>showOpponentHand(player);
     title.appendChild(handSpan);
@@ -8773,10 +8798,10 @@ function renderZone(player, ownerIdx){
     if(onclick){ b.style.cursor='pointer'; b.onclick = onclick; }
     stats.appendChild(b);
   };
-  addStat('エクストラ','✨', player.extraDeck.length, ()=>showExtraDeck(player));
-  addStat('手札','🖐', (player.hand||[]).length, (state.cpu && ownerIdx===1) ? ()=>showOpponentHand(player) : null);
-  addStat('墓地','🪦', player.graveyard.length, ()=>showGraveyard(player));
-  addStat('除外','🌀', player.banished.length, ()=>showBanished(player));
+  addStat('エクストラ',icImg('ex'), player.extraDeck.length, ()=>showExtraDeck(player));
+  addStat('手札',icImg('hand'), (player.hand||[]).length, (state.cpu && ownerIdx===1) ? ()=>showOpponentHand(player) : null);
+  addStat('墓地',icImg('grave'), player.graveyard.length, ()=>showGraveyard(player));
+  addStat('除外',icImg('banish'), player.banished.length, ()=>showBanished(player));
   const stCol = el('div','st-col'); stCol.appendChild(stats); stCol.appendChild(stGroup);   // 魔法罠ゾーンのすぐ上に統計を置くための入れ物（PCでは無効）
   fieldRow.appendChild(stCol);
   zone.appendChild(fieldRow);
@@ -8799,9 +8824,9 @@ function renderCard(c, ctx){
   card.dataset.uid = c.uid;
   if(c.isFusion && !isFaceDown) card.classList.add('is-fusion');
   const marks = [];   // 文字ではなく、ⓘの上に小さなアイコンで積んで表示する（{ic:絵文字, t:説明, n:小さな数字}）
-  if((c.effectProof||c.battleProof) && !isFaceDown && c.type==='monster') marks.push(c.effectProof&&c.battleProof ? {ic:'🛡️',t:'破壊耐性'} : c.effectProof ? {ic:'✴️',t:'効果耐性'} : {ic:'⚔️',t:'戦闘耐性'});
-  if((c.targetProof||c.auraTargetProof) && !c.effectNegated && !isFaceDown && c.type==='monster') marks.push({ic:'🥷',t:'対象不可'});
-  if(c.effectNegated && !isFaceDown){ card.classList.add('effect-negated'); marks.push({ic:'🚫',t:'効果無効'}); }
+  if((c.effectProof||c.battleProof) && !isFaceDown && c.type==='monster') marks.push(c.effectProof&&c.battleProof ? {ic:'proofAll',t:'破壊耐性'} : c.effectProof ? {ic:'proofEffect',t:'効果耐性'} : {ic:'proofBattle',t:'戦闘耐性'});
+  if((c.targetProof||c.auraTargetProof) && !c.effectNegated && !isFaceDown && c.type==='monster') marks.push({ic:'proofTarget',t:'対象不可'});
+  if(c.effectNegated && !isFaceDown){ card.classList.add('effect-negated'); marks.push({ic:'negated',t:'効果無効'}); }
 
   if(ctx.location==='field' && c.type==='monster' && c.position==='defense'){
     card.classList.add('is-defense');
@@ -8886,8 +8911,8 @@ function renderCard(c, ctx){
             const up = (da>0||dd>0) && !(da<0||dd<0) ? 'up' : ((da<0||dd<0) && !(da>0||dd>0) ? 'down' : 'mix');
             const tags=[]; [ba,bd].forEach(b=>{ if(!b) return; if(b.aura&&!tags.includes('永')) tags.push('永'); if(b.turn&&!tags.includes('T')) tags.push('T'); if(b.perm&&!tags.includes('固')) tags.push('固'); });
             const tt = (up==='up'?'攻守アップ中':up==='down'?'攻守ダウン中':'攻守が変化中') + (tags.length?'（'+tags.map(x=>x==='永'?'永続':x==='T'?'このターン':'固定').join('・')+'）':'');
-            if(up==='up'||up==='mix') marks.push({ic:'⤴️',t:tt});
-            if(up==='down'||up==='mix') marks.push({ic:'⤵️',t:tt});
+            if(up==='up'||up==='mix') marks.push({ic:'up',t:tt});
+            if(up==='down'||up==='mix') marks.push({ic:'down',t:tt});
           } } 
       } else {
         // 手札：絵を隠さないよう、左上=コスト／右上=攻撃力／左下=守備力 だけを小さく表示（属性・種族は詳細で確認）
@@ -8912,11 +8937,11 @@ function renderCard(c, ctx){
 
   if(c.effectType==='specialWin' && !isFaceDown && (ctx.location==='field' || ctx.location==='spellTrap') && !c.effectNegated){ // 勝利までのターン数（○/20）
     const st = state._winMap && state._winMap[c.uid]; const n = st==null ? 0 : Math.max(0, state.turnCount - st), goal = c.effectValue||20;
-    marks.push({ic:'⏳',t:`勝利まで ${n}/${goal}`,n:n});
+    marks.push({ic:'hourglass',t:`勝利まで ${n}/${goal}`,n:n});
   }
   if(marks.length && ctx.location!=='hand' && !(ctx.location==='spellTrap' && isFaceDown)){
     const mk = el('div','card-marks');
-    marks.forEach(m=>{ const d = el('span','mk'); d.textContent = m.ic; d.title = m.t; if(m.n!=null){ const sm = el('small'); sm.textContent = m.n; d.appendChild(sm); } mk.appendChild(d); });
+    marks.forEach(m=>{ const d = el('span','mk'); d.innerHTML = icImg(m.ic); d.title = m.t; if(m.n!=null){ const sm = el('small'); sm.textContent = m.n; d.appendChild(sm); } mk.appendChild(d); });
     card.appendChild(mk);
   }
   applySelectionStyle(card, c, ctx);
