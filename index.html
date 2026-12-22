@@ -117,11 +117,12 @@ body:has(.modal-overlay) .fix-back, body:has(.modal-overlay) .fix-bar{display:no
 .top-sticky{display:flex;flex-direction:column;gap:4px;flex:0 0 auto;}
 /* 狭い画面: ターン表示が右端のボタン（設定・ログ・立ち絵）と重ならないよう、ボタンの幅ぶんの余白を右に確保する */
 @media (max-width:600px){
-  .topbar{justify-content:flex-start;padding:6px 126px 6px 14px;gap:8px;}
+  .topbar{justify-content:flex-start;padding:6px 184px 6px 14px;gap:8px;}
   .topbar > div:first-child{min-width:0;text-align:left;}
-  .topbar .turn-info{text-align:left;line-height:1.3;}
+  .topbar{min-height:56px;}
+  .topbar .turn-info{text-align:left;line-height:1.3;font-size:11px;white-space:normal;}
   .topbar .phase-label{font-size:13px;}
-  .topbar-icons{gap:4px;right:6px;}
+  .topbar-icons{gap:2px;right:6px;}
   .icon-btn{width:32px;height:32px;}
 }
 .phase-label{font-family:'Orbitron',sans-serif;font-size:14px;color:var(--gold);letter-spacing:1px;text-shadow:0 0 8px rgba(56,214,255,0.6);}
@@ -207,6 +208,9 @@ body:has(.modal-overlay) .fix-back, body:has(.modal-overlay) .fix-bar{display:no
 :root{--icn:20px;}
 .ic-img{width:var(--icn);height:var(--icn);vertical-align:middle;display:inline-block;pointer-events:none;}
 .ic-img.ic-off{opacity:.45;}
+/* 画面上部（降参・設定・ログ・表示）のアイコンは2倍の大きさ */
+.icon-btn .ic-img{width:calc(var(--icn) * 2);height:calc(var(--icn) * 2);}
+.icon-btn:has(.ic-img){width:calc(var(--icn) * 2 + 6px);height:calc(var(--icn) * 2 + 6px);}
 .zone-title .zl-ic .ic-img{width:18px;height:18px;margin-top:-2px;}
 .card-marks .mk small{position:absolute;right:-4px;bottom:-4px;font-size:7px;line-height:1;background:#000;color:#ffd75a;border-radius:4px;padding:0 2px;}
 .slot-group.monster-group .slot .card:not(.is-defense){width:calc(var(--sh) * var(--cr));height:100%;flex:0 0 auto;}
@@ -7414,7 +7418,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v200';
+const APP_VERSION = 'v201';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
