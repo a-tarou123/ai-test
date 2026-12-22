@@ -279,7 +279,7 @@ body:has(.modal-overlay) .fix-back, body:has(.modal-overlay) .fix-bar{display:no
 .pos-val.stat-up{color:#7dff9a} .pos-val.stat-down{color:#ff7d7d}
 .card.has-gif{overflow:visible}
 .slot:has(.card-gif){overflow:visible;z-index:4}   /* 枠からはみ出してもGIFを切らない（全身を表示） */
-.card-gif{position:absolute;left:50%;top:50%;translate:-50% -50%;width:min(calc(128px * var(--gifx, 1)), 94%);height:auto;image-rendering:pixelated;image-rendering:crisp-edges;pointer-events:none;z-index:3;-webkit-user-drag:none;user-select:none}
+.card-gif{position:absolute;left:50%;top:50%;translate:-50% -50%;width:min(calc(var(--gw, 128) * 1px * var(--gifx, 1)), 94%);height:auto;image-rendering:pixelated;image-rendering:crisp-edges;pointer-events:none;z-index:3;-webkit-user-drag:none;user-select:none}
 .card.is-defense .card-gif{rotate:-90deg;scale:calc(1 / var(--ds, 1))}   /* 横向きのカードの中でも、GIFは縦向き・同じ大きさのまま */
 @media (min-width:900px){ :root{--gifx:2} }
 .card.is-defense{
@@ -665,8 +665,8 @@ button.primary:hover{background:var(--gold);}
   .slot-group.monster-group .card-pos .pos-val{display:inline;font-size:11px;line-height:13px}
   .slot-group.monster-group .card-stats.field-stats{display:none}
   /* GIFは等倍の2倍（画面のドット2つぶんで1ドット）、カードの中央よりも下に */
-  .card-gif{width:calc(128px / var(--dpr, 2.5));top:82%}   /* 元画像128px＝画面のドット1つぶん（整数倍）。1.5倍などの半端な拡大はしない */
-  .card.is-defense .card-gif{top:50%;left:calc(50% + var(--sh) * 0.32 / var(--ds))}
+  .card-gif{width:calc(var(--gw, 128) * 1px / var(--dpr, 2.5));top:109%}   /* 元画像128px＝画面のドット1つぶん（整数倍）。1.5倍などの半端な拡大はしない */
+  .card.is-defense .card-gif{top:50%;left:calc(50% + var(--sh) * 0.59 / var(--ds))}
 }
 
 /* ==================== 効果発動バナー（ドロー・サーチ・特殊召喚・無効化・回復など） ==================== */
@@ -7352,7 +7352,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v193';
+const APP_VERSION = 'v194';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -8718,6 +8718,7 @@ function renderCard(c, ctx){
     const isHand = ctx.location==='hand';
     if(ctx.location==='field' && c.type==='monster' && !ctx.locked && CARD_GIFS[c.name]){
       const gi = document.createElement('img'); gi.className = 'card-gif'; card.classList.add('has-gif'); gi.src = CARD_GIFS[c.name]; gi.alt = ''; gi.draggable = false; card.appendChild(gi);
+      { const gw = ()=>{ if(gi.naturalWidth) gi.style.setProperty('--gw', gi.naturalWidth); }; gi.addEventListener('load', gw); gw(); }   // 元画像の幅（128でも192でも）に合わせて整数倍で表示
     }
     if(c.art){
       card.style.backgroundImage = `linear-gradient(180deg, rgba(20,18,26,0) ${isHand?'45%':'55%'}, rgba(20,18,26,0.9) 100%), url('${c.art}')`;
@@ -14492,6 +14493,7 @@ function renderModal(){
       h.textContent = ''; h.style.position = 'relative';   // ドット絵は名前枠に重ねて表示（枠の高さは名前1行ぶんのまま）
       const gi = document.createElement('img'); gi.src = CARD_GIFS[dc.name]; gi.alt = ''; gi.draggable = false;
       gi.style.cssText = 'position:absolute;left:-26px;top:50%;transform:translateY(-36%);height:calc(256px / var(--dpr, 2.5));width:calc(256px / var(--dpr, 2.5));z-index:3;pointer-events:none;image-rendering:pixelated;';
+      gi.addEventListener('load', ()=>{ const k = 2/(window.devicePixelRatio||1), w = gi.naturalWidth*k; gi.style.width = w+'px'; gi.style.height = (gi.naturalHeight*k)+'px'; gi.style.left = (25 - w/2)+'px'; });   // 横長のGIFでも整数倍（2倍）で、中心位置は同じ
       const nm = document.createElement('span'); nm.textContent = state.modal.title; nm.style.cssText = 'display:block;min-width:0;text-align:center;';
       h.appendChild(gi); h.appendChild(nm);
     } }
