@@ -672,7 +672,9 @@ button.primary:hover{background:var(--gold);}
   .card.is-defense .card-gif{top:50%;left:calc(50% + (var(--sh) / 2 + var(--gb) - var(--gh) / 2) / var(--ds))}
   /* 魔法罠ゾーンも、はみ出したドット絵を切らない／ドット絵ぶんの余白をゾーンの下に確保 */
   .slot-group.st-group{overflow:visible;}
-  .player-zone:not(.hand-panel){padding-bottom:50px;}   /* ドット絵（足元まで）のための最低限の余白 */
+  .player-zone:not(.hand-panel){padding-bottom:28px;}   /* ドット絵（足元まで）のための最低限の余白 */
+  /* ライフ表示（上の帯）にカードやアイコンが被らないよう、フィールドをカード半分ぶん下げる（ドット絵の上半身がカードの下枠に被る） */
+  .zone-wrap .player-zone:not(.hand-panel){padding-top:calc(24px + ((100vw - 38px)*0.57 - 6px)/3*0.62);}
   /* 一番左のモンスターが横長（192px等）のとき、画面の左端で切れないよう右へずらす */
   .card-gif.gif-edge-l{translate:calc(-50% + max(0px, (var(--gw, 128) * 2px / var(--dpr, 2.5)) / 2 - (18px + var(--sw) / 2) + 4px)) -50%}
   .card.is-defense .card-gif.gif-edge-l{translate:-50% -50%}
@@ -6841,7 +6843,7 @@ function fitGifSpace(){
     document.querySelectorAll('.player-zone:not(.hand-panel)').forEach(z=>{
       const sl = z.querySelector('.monster-group .slot'); if(!sl) return;
       const avail = z.getBoundingClientRect().bottom - sl.getBoundingClientRect().bottom - 3;
-      const gb = Math.max(44, Math.min(110, Math.round(avail)));
+      const gb = Math.max(24, Math.min(110, Math.round(avail)));
       z.style.setProperty('--gb', gb+'px');
     });
   }catch(e){}
@@ -7382,7 +7384,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v195';
+const APP_VERSION = 'v196';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
