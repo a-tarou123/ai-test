@@ -664,9 +664,18 @@ button.primary:hover{background:var(--gold);}
   .slot-group.monster-group .card-pos .pos-label{display:none}
   .slot-group.monster-group .card-pos .pos-val{display:inline;font-size:11px;line-height:13px}
   .slot-group.monster-group .card-stats.field-stats{display:none}
-  /* GIFは等倍の2倍（画面のドット2つぶんで1ドット）、カードの中央よりも下に */
-  .card-gif{width:calc(var(--gw, 128) * 1px / var(--dpr, 2.5));top:109%}   /* 元画像128px＝画面のドット1つぶん（整数倍）。1.5倍などの半端な拡大はしない */
-  .card.is-defense .card-gif{top:50%;left:calc(50% + var(--sh) * 0.59 / var(--ds))}
+  /* スマホ：「デッキ残り」「手札(n)」の文字行は表示しない（EX/手札/墓地/除外はアイコンのチップで表示済み）。その分フィールドを上へ詰め、手札は下へ詰める */
+  .zone-title{display:none;}
+  /* ドット絵は元画像の2倍（画面のドット2つぶんで1ドット＝整数倍）。足元（枠の下端）がカードの下端から --gb だけ下になるように置く */
+  :root{--gb:54px;--gh:calc(256px / var(--dpr, 2.5));}   /* --gb は描画のたびにゾーンの空きに合わせて上書き（fitGifSpace） */
+  .card-gif{width:calc(var(--gw, 128) * 2px / var(--dpr, 2.5));top:calc(100% + var(--gb) - var(--gh) / 2)}
+  .card.is-defense .card-gif{top:50%;left:calc(50% + (var(--sh) / 2 + var(--gb) - var(--gh) / 2) / var(--ds))}
+  /* 魔法罠ゾーンも、はみ出したドット絵を切らない／ドット絵ぶんの余白をゾーンの下に確保 */
+  .slot-group.st-group{overflow:visible;}
+  .player-zone:not(.hand-panel){padding-bottom:50px;}   /* ドット絵（足元まで）のための最低限の余白 */
+  /* 一番左のモンスターが横長（192px等）のとき、画面の左端で切れないよう右へずらす */
+  .card-gif.gif-edge-l{translate:calc(-50% + max(0px, (var(--gw, 128) * 2px / var(--dpr, 2.5)) / 2 - (18px + var(--sw) / 2) + 4px)) -50%}
+  .card.is-defense .card-gif.gif-edge-l{translate:-50% -50%}
 }
 
 /* ==================== 効果発動バナー（ドロー・サーチ・特殊召喚・無効化・回復など） ==================== */
@@ -2006,6 +2015,7 @@ const CARD_BACK = {
 
 // ==================== モンスターGIF（場にいるモンスターのカード中央に重ねて表示） ====================
 // カード名 → GIF。エクセル（カード名・GIFファイル名）から作る。同じGIFを複数のカードで使い回せる。
+const FACEDOWN_GIF = 'gif/g_b0ad5a8b18.gif';   // 伏せている魔法・罠のドット絵（128x128・8コマ）。自分も相手も共通
 const CARD_GIFS = {
   '魔道の申し子アイリス': 'gif/g_164240ac9c.gif',
   '魔兵器みのり': 'gif/g_0694d7b96c.gif',
@@ -6422,7 +6432,12 @@ function flyLabelRect(ownerIdx, word){
 }
 function flyDeckRect(){ // 自分のデッキ（手札パネルの「デッキ残り」）
   const sp = [...document.querySelectorAll('.hand-panel .zone-title span')].find(x=>x.textContent.includes('デッキ'));
-  return sp ? sp.getBoundingClientRect() : null;
+  const r = sp ? sp.getBoundingClientRect() : null;
+  if(r && r.width>0) return r;
+  const hp = document.querySelector('.hand-panel');   // スマホは「デッキ残り」の文字を出さないので、手札パネルの右上を山札の位置とみなす
+  if(!hp) return null;
+  const hr = hp.getBoundingClientRect();
+  return {left:hr.right-60, top:hr.top, right:hr.right-8, bottom:hr.top+16, width:52, height:16};
 }
 function flyGo(node, from, to, o){ // node(のクローン)をfromの位置からtoへ動かす
   const layer = document.getElementById('fxLayer'); if(!layer || !from || !to) return null;
@@ -6816,7 +6831,22 @@ function renderCore(){
     board.appendChild(renderModal());
   }
   if(state.pvpnet) board.appendChild(pvpnOverlay());
+  fitGifSpace();
 }
+
+// スマホ：各プレイヤーのゾーンの下の空きに合わせて、ドット絵の足元（--gb）をゾーンの下端そろえにする
+function fitGifSpace(){
+  try{
+    if(!window.matchMedia || !window.matchMedia('(max-width:480px)').matches) return;
+    document.querySelectorAll('.player-zone:not(.hand-panel)').forEach(z=>{
+      const sl = z.querySelector('.monster-group .slot'); if(!sl) return;
+      const avail = z.getBoundingClientRect().bottom - sl.getBoundingClientRect().bottom - 3;
+      const gb = Math.max(44, Math.min(110, Math.round(avail)));
+      z.style.setProperty('--gb', gb+'px');
+    });
+  }catch(e){}
+}
+window.addEventListener('resize', ()=>{ try{ fitGifSpace(); }catch(e){} });
 
 function renderEventBanner(){
   const banner = el('div','event-banner');
@@ -7352,7 +7382,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v194';
+const APP_VERSION = 'v195';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -8697,6 +8727,12 @@ function renderCard(c, ctx){
     card.addEventListener('dragend', ()=>card.classList.remove('dragging'));
   }
 
+  const addGif = (src, fieldIdx)=>{
+    const gi = document.createElement('img'); gi.className = 'card-gif'; card.classList.add('has-gif'); gi.src = src; gi.alt = ''; gi.draggable = false; card.appendChild(gi);
+    if(ctx.location==='field' && fieldIdx===0) gi.classList.add('gif-edge-l');
+    { const gw = ()=>{ if(gi.naturalWidth) gi.style.setProperty('--gw', gi.naturalWidth); }; gi.addEventListener('load', gw); gw(); }   // 元画像の幅（128でも192でも）に合わせて整数倍で表示
+  };
+  if(isFaceDown && !ctx.locked && typeof FACEDOWN_GIF!=='undefined' && FACEDOWN_GIF) addGif(FACEDOWN_GIF, ctx.idx);   // 伏せている魔法・罠は、自分も相手も共通のドット絵
   if(isFaceDown){
     const backUrl = (typeof CARD_BACK !== 'undefined') ? (CARD_BACK[c.type] || CARD_BACK.default) : null;
     if(backUrl){
@@ -8716,10 +8752,7 @@ function renderCard(c, ctx){
     }
   } else {
     const isHand = ctx.location==='hand';
-    if(ctx.location==='field' && c.type==='monster' && !ctx.locked && CARD_GIFS[c.name]){
-      const gi = document.createElement('img'); gi.className = 'card-gif'; card.classList.add('has-gif'); gi.src = CARD_GIFS[c.name]; gi.alt = ''; gi.draggable = false; card.appendChild(gi);
-      { const gw = ()=>{ if(gi.naturalWidth) gi.style.setProperty('--gw', gi.naturalWidth); }; gi.addEventListener('load', gw); gw(); }   // 元画像の幅（128でも192でも）に合わせて整数倍で表示
-    }
+    if((ctx.location==='field' && c.type==='monster' || ctx.location==='spellTrap') && !ctx.locked && CARD_GIFS[c.name]) addGif(CARD_GIFS[c.name], ctx.idx);   // 表向き（永続魔法・永続罠も含む）はカードごとのドット絵
     if(c.art){
       card.style.backgroundImage = `linear-gradient(180deg, rgba(20,18,26,0) ${isHand?'45%':'55%'}, rgba(20,18,26,0.9) 100%), url('${c.art}')`;
       card.style.backgroundSize = 'cover';
