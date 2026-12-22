@@ -208,6 +208,7 @@ body:has(.modal-overlay) .fix-back, body:has(.modal-overlay) .fix-bar{display:no
 :root{--icn:20px;}
 .ic-img{width:var(--icn);height:var(--icn);vertical-align:middle;display:inline-block;pointer-events:none;}
 .ic-img.ic-off{opacity:.45;}
+.ic-img.ic-inl{margin-right:6px;vertical-align:-0.4em;}
 /* 画面上部（降参・設定・ログ・表示）のアイコンは2倍の大きさ */
 .icon-btn .ic-img{width:calc(var(--icn) * 2);height:calc(var(--icn) * 2);}
 .icon-btn:has(.ic-img){width:calc(var(--icn) * 2 + 6px);height:calc(var(--icn) * 2 + 6px);}
@@ -2049,8 +2050,25 @@ const CARD_BACK = {
   up: 'ui/up.png',
   down: 'ui/down.png',
   hourglass: 'ui/hourglass.png',
+  declare: 'ui/declare.png',
+  objection: 'ui/objection.png',
+  deckSel: 'ui/deckSel.png',
+  check: 'ui/check.png',
+  net: 'ui/net.png',
+  deck: 'ui/deck.png',
+  zukan: 'ui/zukan.png',
+  rule: 'ui/rule.png',
+  debug: 'ui/debug.png',
+  player: 'ui/player.png',
 };/*UI_ICONS_END*/
 const icImg = (k, cls)=> UI_ICONS[k] ? `<img class="ic-img${cls?' '+cls:''}" src="${UI_ICONS[k]}" alt="" draggable="false">` : '';   // ドット絵のUIアイコン（48px）
+// ボタン・見出しの先頭の絵文字（🎤🃏など）をドット絵アイコンに差し替えて表示する
+const LABEL_ICONS = {'🎤':'declare','✋':'objection','📋':'deckSel','🌐':'net','🃏':'deck','📖':'zukan','📘':'rule','🛠':'debug','👤':'player'};
+const setLabel = (node, text)=>{
+  const t = String(text==null?'':text), m = t.match(/^(🎤|✋|📋|🌐|🃏|📖|📘|🛠|👤)\uFE0F?\s*/), k = m && LABEL_ICONS[m[1]];
+  if(k && UI_ICONS[k]){ node.textContent = ''; node.insertAdjacentHTML('afterbegin', icImg(k,'ic-inl')); node.appendChild(document.createTextNode(t.slice(m[0].length))); }
+  else node.textContent = t;
+};
 const FACEDOWN_GIF = 'gif/g_b0ad5a8b18.gif';   // 伏せている魔法・罠のドット絵（128x128・8コマ）。自分も相手も共通
 const CARD_GIFS = {
   '魔道の申し子アイリス': 'gif/g_164240ac9c.gif',
@@ -7142,7 +7160,7 @@ function pvpnRender(){
 }
 function pvpnLobby(){
   const w = el('div');
-  const h = el('h2'); h.textContent = '🌐 2人対戦（オンライン）'; w.appendChild(h);
+  const h = el('h2'); setLabel(h, '🌐 2人対戦（オンライン）'); w.appendChild(h);
   if(PVPN.status==='lobby' && PVPN.code){
     const p = el('div','pvn-q');
     p.innerHTML = '';
@@ -7418,7 +7436,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v201';
+const APP_VERSION = 'v202';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -7430,7 +7448,7 @@ function renderModeSelect(){
   const add = (text, onclick, primary)=>{
     const b = el('button', primary ? 'primary' : undefined);
     b.style.width = '100%'; b.style.marginBottom = '10px';
-    b.textContent = text;
+    setLabel(b, text);
     if(onclick) b.onclick = onclick; else { b.disabled = true; b.style.opacity = '0.5'; }
     wrap.appendChild(b);
   };
@@ -7711,11 +7729,11 @@ function renderZukan(){
   const back = el('button'); back.textContent='← ホームへ';
   back.onclick = ()=>{ state.mode=null; state.campaignScreen=null; render(); };
   fixBack(back, 0);
-  const h = el('h2'); h.textContent='📖 図鑑'; h.style.cssText='color:var(--gold);margin:0;';
+  const h = el('h2'); setLabel(h, '📖 図鑑'); h.style.cssText='color:var(--gold);margin:0;';
   top.appendChild(back); top.appendChild(h); wrap.appendChild(top);
   const tabs = el('div','zk-tabs');
   [['card','🃏 カード図鑑'],['char','👤 プレイヤー・敵CPU図鑑']].forEach(([k,lab])=>{
-    const b = el('button'); b.textContent=lab; if(z.tab===k) b.classList.add('on');
+    const b = el('button'); setLabel(b, lab); if(z.tab===k) b.classList.add('on');
     b.onclick = ()=>{ z.tab=k; z.sel=null; render(); };
     tabs.appendChild(b);
   });
@@ -7819,7 +7837,7 @@ function renderRules(){
   const root = document.createElement('div'); root.className = 'rl-root';
   const head = document.createElement('div'); head.className = 'rl-head';
   const back = document.createElement('button'); back.textContent = '← ホームへ'; back.onclick = ()=>{ state.mode = null; state.campaignScreen = null; render(); };
-  const h = document.createElement('h2'); h.textContent = '📘 ルール説明';
+  const h = document.createElement('h2'); setLabel(h, '📘 ルール説明');
   const prev = document.createElement('button'); prev.textContent = '◀'; const next = document.createElement('button'); next.textContent = '▶';
   head.appendChild(h); root.appendChild(head);
   const sc = document.createElement('div'); sc.className = 'rl-scroll';
@@ -7867,11 +7885,11 @@ function renderStageSelect(){
   deckBtnRow.style.marginBottom = '10px';
   const deckBtn = el('button');
   deckBtn.style.flex = '1';
-  deckBtn.textContent = '🃏 フリーデッキを編成する';
+  setLabel(deckBtn, '🃏 フリーデッキを編成する');
   deckBtn.onclick = ()=>{ state.campaignScreen='deckEdit'; render(); };
   const deckSelBtn = el('button');
   deckSelBtn.style.flex = '1';
-  deckSelBtn.textContent = '📋 デッキ選択';
+  setLabel(deckSelBtn, '📋 デッキ選択');
   deckSelBtn.onclick = ()=>{ state.campaignScreen='deckSelect'; render(); };
   deckBtnRow.appendChild(deckBtn);
   deckBtnRow.appendChild(deckSelBtn);
@@ -7894,7 +7912,7 @@ function renderStageSelect(){
     row.disabled = !unlocked;
     if(!unlocked) row.style.opacity = '0.4';
     const presetLike = CPU_PRESETS[`${enemy.strength}_${enemy.style}`];
-    row.innerHTML = `<strong>${enemy.stageOrder===0 ? '初期デッキ' : 'Stage '+enemy.stageOrder}: ${enemy.name}</strong>${defeated?' ✅':''}<br><span style="font-size:11px;color:var(--muted);">${presetLike ? presetLike.desc : ''}${unlocked ? '' : '（前のステージをクリアすると解放）'}</span>`;
+    row.innerHTML = `<strong>${enemy.stageOrder===0 ? '初期デッキ' : 'Stage '+enemy.stageOrder}: ${enemy.name}</strong>${defeated?' '+icImg('check','ic-inl'):''}<br><span style="font-size:11px;color:var(--muted);">${presetLike ? presetLike.desc : ''}${unlocked ? '' : '（前のステージをクリアすると解放）'}</span>`;
     row.onclick = ()=>{
       if(!unlocked) return;
       if((state.progress.selectedDeckKey||'free')==='free'){
@@ -7981,7 +7999,7 @@ function renderDeckSelect(){
     row.style.marginBottom = '8px';
     row.style.textAlign = 'left';
     if(key===selKey) row.classList.add('primary');
-    row.innerHTML = `<strong>${name}</strong>${key===selKey?' ✅ 使用中':''}<br><span style="font-size:11px;color:var(--muted);">${desc}（${deckSize}枚）</span>`;
+    row.innerHTML = `<strong>${name}</strong>${key===selKey?' '+icImg('check','ic-inl')+' 使用中':''}<br><span style="font-size:11px;color:var(--muted);">${desc}（${deckSize}枚）</span>`;
     row.onclick = ()=>{ state.progress.selectedDeckKey = key; saveProgress(); render(); };
     wrap.appendChild(row);
     addDeckViewer(key, ids, aceIds, extraIds);
@@ -8699,7 +8717,7 @@ function wrapZoneWithLp(zoneEl, player, side, isActive, ownerIdx){
   const portraitHtml = player.portrait ? `<img class="lp-portrait" src="${player.portrait}" alt="">` : '';
   const fdl = fdLeft(ownerIdx);
   const pips = (n, max, ic)=>Array.from({length:max}, (_,k)=>`<span class="fd-pip${k<n?'':' used'}">${ic}</span>`).join('');
-  const fdHtml = `<span class="fd-icons"><span class="fd-grp" title="自由宣言 残り${fdl.declare}回">${pips(fdl.declare, FREE_DECL_LIMIT.declare, '🎤')}</span><span class="fd-grp" title="異議 残り${fdl.object}回">${pips(fdl.object, FREE_DECL_LIMIT.object, '✋')}</span></span>`;
+  const fdHtml = `<span class="fd-icons"><span class="fd-grp" title="自由宣言 残り${fdl.declare}回">${pips(fdl.declare, FREE_DECL_LIMIT.declare, icImg('declare'))}</span><span class="fd-grp" title="異議 残り${fdl.object}回">${pips(fdl.object, FREE_DECL_LIMIT.object, icImg('objection'))}</span></span>`;
   banner.innerHTML = `${portraitHtml}<span class="lp-who">${player.name}</span><span class="lp-val">LP ${player.lp}</span>${fdHtml}`;
   wrap.appendChild(banner);
   wrap.appendChild(zoneEl);
@@ -14792,7 +14810,7 @@ function renderModal(){
     if(bc.traps.length>0) actions.appendChild(confirmBtn);
     if(bc.canFreeDefend){
       const freeBtn = el('button');
-      freeBtn.textContent = '🎤 自由宣言で切り抜ける';
+      setLabel(freeBtn, '🎤 自由宣言で切り抜ける');
       freeBtn.onclick = ()=>{
         state.modal = null;
         openFreeDeclareModal({
@@ -14894,7 +14912,7 @@ function renderModal(){
     actions.appendChild(normalBtn);
     if(freeDeclOk() && FREE_DECL_WHEN.activate){
       const freeBtn = el('button');
-      freeBtn.textContent = '🎤 自由宣言で発動する';
+      setLabel(freeBtn, '🎤 自由宣言で発動する');
       freeBtn.onclick = ()=>{
         state.modal = null;
         runActivationCost(ch.card, state.current, ()=>{
@@ -15223,7 +15241,7 @@ function renderModal(){
       declareAttack(ac.attackerUid, ac.targetUid);
     };
     const freeBtn = el('button');
-    freeBtn.textContent = '🎤 自由宣言で攻撃する';
+    setLabel(freeBtn, '🎤 自由宣言で攻撃する');
     freeBtn.onclick = ()=>{
       const attackerCard = me().field.find(m=>m && m.uid===ac.attackerUid);
       const targetCard = foe().field.find(m=>m && m.uid===ac.targetUid);
@@ -15808,7 +15826,7 @@ function renderModal(){
     cancelBtn.textContent = state.modal.cancelLabel || 'キャンセル';
     cancelBtn.onclick = state.modal.onCancel ? (()=>{ state.modal.onCancel(); }) : (()=>{ closeModal(); render(); });
     const okBtn = el('button','primary');
-    okBtn.textContent = state.modal.okLabel || '発動する';
+    setLabel(okBtn, state.modal.okLabel || '発動する');
     okBtn.onclick = state.modal.onConfirm;
     actions.appendChild(cancelBtn);
     actions.appendChild(okBtn);
@@ -16210,7 +16228,7 @@ function dbgRunRoute(){
 // ---- 画面 ----
 function renderDebugSetup(){
   const wrap = el('div','player-zone'); wrap.style.cssText = 'max-width:520px;margin:30px auto;';
-  const h = el('h2'); h.textContent = '🛠 デバッグ対戦'; h.style.color = 'var(--gold)'; wrap.appendChild(h);
+  const h = el('h2'); setLabel(h, '🛠 デバッグ対戦'); h.style.color = 'var(--gold)'; wrap.appendChild(h);
   const note = el('p'); note.style.cssText = 'font-size:12px;color:var(--muted);';
   note.textContent = 'カード効果・固定ルートの確認用です。デッキを選んで開始すると、対戦画面の右下に🛠ボタンが出ます（カードの移動、固定ルートの条件セット、初期化）。勝敗やステージ進行には影響しません。';
   wrap.appendChild(note);
@@ -16237,7 +16255,7 @@ function dbgSync(){
   let btn = document.getElementById('dbgBtn'), pan = document.getElementById('dbgPanel');
   const on = !!(state.debug && state.mode==='campaign' && state.campaignScreen==='game');
   if(!on){ if(btn) btn.remove(); if(pan) pan.remove(); return; }
-  if(!btn){ btn = document.createElement('button'); btn.id = 'dbgBtn'; btn.textContent = '🛠'; btn.style.cssText = 'position:fixed;right:10px;bottom:10px;z-index:9000;font-size:22px;padding:8px 12px;border-radius:50%;'; btn.onclick = ()=>{ state.debug.open = !state.debug.open; dbgSync(); }; document.body.appendChild(btn); }
+  if(!btn){ btn = document.createElement('button'); btn.id = 'dbgBtn'; setLabel(btn, '🛠'); btn.style.cssText = 'position:fixed;right:10px;bottom:10px;z-index:9000;font-size:22px;padding:8px 12px;border-radius:50%;'; btn.onclick = ()=>{ state.debug.open = !state.debug.open; dbgSync(); }; document.body.appendChild(btn); }
   if(!state.debug.open){ if(pan) pan.remove(); return; }
   if(!pan){ pan = document.createElement('div'); pan.id = 'dbgPanel'; pan.style.cssText = 'position:fixed;inset:0;z-index:8999;background:rgba(10,10,20,0.96);color:#eee;overflow-y:auto;padding:10px 10px 70px;font-size:13px;'; document.body.appendChild(pan); }
   const D = state.debug; pan.innerHTML = '';
@@ -16245,7 +16263,7 @@ function dbgSync(){
   const B = (t, f, primary)=>{ const b = document.createElement('button'); b.textContent = t; if(primary) b.className = 'primary'; b.style.cssText = 'padding:6px 10px;'; b.onclick = f; return b; };
   const T = t=>{ const s = document.createElement('span'); s.textContent = t; return s; };
   const refresh = ()=>{ render(); };
-  const h = document.createElement('div'); h.style.cssText = 'font-weight:700;font-size:16px;color:var(--gold);'; h.textContent = '🛠 デバッグ'; pan.appendChild(h);
+  const h = document.createElement('div'); h.style.cssText = 'font-weight:700;font-size:16px;color:var(--gold);'; setLabel(h, '🛠 デバッグ'); pan.appendChild(h);
   row(B('✕ 閉じる', ()=>{ D.open = false; dbgSync(); }), B('🔄 初期化（デッキ・手札・LPを最初に戻す）', ()=>{ if(confirm('最初の状態に戻します（デッキ・手札・場・墓地・除外・ライフ）。よろしいですか？')) startDebugBattle(D.myKey, D.enemyKey, {forceRoute:null, open:true, tab:D.tab, zone:D.zone}); }), B('ホームへ戻る', ()=>{ if(confirm('デバッグ対戦を終了してホームへ戻ります。')){ pan.remove(); btn.remove(); dbgExit(); } }));
   row(B(D.tab===0?'■ 手動でカード移動':'□ 手動でカード移動', ()=>{ D.tab = 0; dbgSync(); }, D.tab===0), B(D.tab===1?'■ 固定ルート':'□ 固定ルート', ()=>{ D.tab = 1; dbgSync(); }, D.tab===1));
   const lpRow = row(); [0,1].forEach(i=>{ const q = state.players[i]; const inp = document.createElement('input'); inp.type = 'number'; inp.value = q.lp; inp.style.cssText = 'width:90px;'; inp.onchange = ()=>{ q.lp = Number(inp.value)||0; refresh(); }; lpRow.appendChild(T((i===0?'自分':'相手')+'LP ')); lpRow.appendChild(inp); });
