@@ -1025,6 +1025,9 @@ button.primary:hover{background:var(--gold);}
   .cutin.left, .cutin.right{left:0; right:0; width:100%; justify-content:center;}
   .cutin img{height:auto; max-height:88%; max-width:92%;}
 }
+.cutin-fo{position:absolute; top:0; bottom:0; width:50%; display:flex; align-items:flex-end; justify-content:center; pointer-events:none;}
+.cutin-fo.left{left:0;} .cutin-fo.right{right:0;}
+.cutin-fo img{max-width:100%; max-height:88%; width:auto; height:auto; object-fit:contain; filter:drop-shadow(0 10px 30px rgba(0,0,0,0.7));}
 .cutin-flash{
   position:absolute; inset:0; background:rgba(255,255,255,0.7); opacity:0;
   animation:cutinFlash 1.1s ease-out forwards;
@@ -3751,7 +3754,7 @@ async function runDeclarationFlow(info){
     if(info.objLeft>0 && Math.random() < pr){
       ans = {objected:true, rebuttal: info.doubt || CPU_OBJECTION_LINES[Math.floor(Math.random()*CPU_OBJECTION_LINES.length)]};
       info.rebuttal = ans.rebuttal;
-      cutIn(oIdx); // 異議を唱えたのが分かるカットイン
+      showFaceOffCutIn(dIdx, oIdx); // 異議を唱えたのが分かるカットイン（宣言した側と並べて表示）
       fxStamp('異議あり！', 'obj', 800);
       await flowStep(info, 'notice');
     } else ans = {objected:false};
@@ -3765,7 +3768,7 @@ async function runDeclarationFlow(info){
   }
   fdUse(oIdx, 'object');
   fxStamp('異議あり！', 'obj', 800);
-  if(!(cpuOpp && !(skip && state.aiConfig.cpuManual))) cutIn(oIdx); // 人間が異議を唱えたときも、カットインで分かるように
+  if(!(cpuOpp && !(skip && state.aiConfig.cpuManual))) showFaceOffCutIn(dIdx, oIdx); // 人間が異議を唱えたときも、カットインで分かるように
   const autoJudge = FREE_DECL_AUTO_JUDGE.enabled && (!!state.cpu || !!state.pvp) && !(skip && state.aiConfig.cpuManual);
   let result = null;
   if(live){ // 異議のときだけ、AIが判定する（宣言文・異議文・カードの名前/効果/フレーバー/属性/種族/画像）
@@ -7450,7 +7453,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v207';
+const APP_VERSION = 'v208';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -8498,6 +8501,26 @@ function showCutIn(portraitUrl, side){
   layer.appendChild(wrap);
   requestAnimationFrame(()=>{ wrap.classList.add('play'); });
   setTimeout(()=>{ wrap.remove(); flash.remove(); }, 1150);
+}
+
+// 自由宣言に異議を唱えたとき：宣言した側は中央から自分の側へ押され、異議を唱えた側が自分の側から入ってきて途中で止まる（両方のキャラが見える）
+// プレイヤー(0)は左、相手(1)は右が定位置。
+function showFaceOffCutIn(declIdx, objIdx){
+  const layer = document.getElementById('cutinLayer');
+  const pD = state.players[declIdx] && state.players[declIdx].portrait, pO = state.players[objIdx] && state.players[objIdx].portrait;
+  if(!layer || !pO || !pD || typeof Element==='undefined' || !Element.prototype.animate){ if(pO) showCutIn(pO, objIdx===0 ? 'left' : 'right'); return; }
+  layer.querySelectorAll('.cutin, .cutin-fo').forEach(e=>e.remove());   // 宣言のカットインが残っていたら片づける
+  const flash = document.createElement('div'); flash.className = 'cutin-flash'; layer.appendChild(flash);
+  const mk = (url, idx)=>{ const w = document.createElement('div'); w.className = 'cutin-fo ' + (idx===0 ? 'left' : 'right'); const im = document.createElement('img'); im.src = url; w.appendChild(im); layer.appendChild(w); return w; };
+  const dEl = mk(pD, declIdx), oEl = mk(pO, objIdx);
+  oEl.style.zIndex = 2;
+  const ease = 'cubic-bezier(.2,.9,.25,1)', T = 1900;
+  const dFrom = declIdx===0 ? 'translateX(50%)' : 'translateX(-50%)';       // 中央にいる状態から
+  const oFrom = objIdx===0 ? 'translateX(-115%)' : 'translateX(115%)';      // 画面の外から
+  const dOut = declIdx===0 ? 'translateX(-15%)' : 'translateX(15%)', oOut = objIdx===0 ? 'translateX(-15%)' : 'translateX(15%)';
+  dEl.animate([{transform:dFrom, opacity:1, offset:0, easing:ease},{transform:'translateX(0)', opacity:1, offset:.3},{transform:'translateX(0)', opacity:1, offset:.85},{transform:dOut, opacity:0, offset:1}], {duration:T, fill:'forwards'});
+  oEl.animate([{transform:oFrom, opacity:0, offset:0, easing:ease},{transform:oFrom, opacity:1, offset:.04, easing:ease},{transform:'translateX(0)', opacity:1, offset:.3},{transform:'translateX(0)', opacity:1, offset:.85},{transform:oOut, opacity:0, offset:1}], {duration:T, fill:'forwards'});
+  setTimeout(()=>{ dEl.remove(); oEl.remove(); flash.remove(); }, T + 80);
 }
 
 
