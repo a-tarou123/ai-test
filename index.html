@@ -151,7 +151,9 @@ body:has(.modal-overlay) .fix-back, body:has(.modal-overlay) .fix-bar{display:no
   box-shadow:0 0 12px rgba(0,0,0,0.5);
   clip-path:polygon(0 0, 100% 0, 92% 100%, 0% 100%);
 }
-.lp-banner{white-space:nowrap;max-width:calc(100% - 4px);}
+.lp-banner{white-space:nowrap;max-width:calc(100% - 4px);align-items:center;}
+.menu-btn{display:flex;align-items:center;justify-content:center;min-height:44px;text-align:center;}
+.menu-btn .mb-t small{font-size:.68em;opacity:.85;}
 .lp-banner .lp-who{font-size:10px;opacity:0.85;font-weight:500;overflow:hidden;text-overflow:ellipsis;min-width:0;flex:0 0 auto;width:10.3em;}   /* 名前の長さに関係なくLP・自由宣言・異議の位置を固定（最長の「魔道の申し子アイリス」に合わせる） */
 .lp-banner .fd-icons{display:flex;gap:6px;margin-left:auto;padding-left:6px;align-self:center;font-size:11px;}
 .lp-banner .fd-grp{display:flex;gap:1px;}
@@ -1178,6 +1180,7 @@ button.primary:hover{background:var(--gold);}
 .zk-prof{display:flex;gap:10px;flex-wrap:nowrap;margin-bottom:6px;align-items:flex-start;}
 .zk-prof img{width:46%;max-width:240px;flex:none;aspect-ratio:1/1;object-fit:cover;border-radius:8px;border:2px solid var(--gold-dim);}
 .zk-prof .zk-pi{flex:1;min-width:200px;font-size:13px;line-height:1.7;}
+@media (max-width:480px){ .menu-btn{min-height:calc(var(--icn) * 3 + 10px);} .menu-btn .ic-img.ic-inl{width:calc(var(--icn) * 3);height:calc(var(--icn) * 3);margin-right:10px;vertical-align:middle;flex:0 0 auto;} }
 @media (max-width:400px){ .lp-banner .lp-val{font-size:13px;letter-spacing:0;} .lp-banner .lp-who{font-size:8px;} .lp-banner .lp-portrait{width:16px;height:16px;} .lp-banner{gap:3px;padding-right:18px;} }
 #dbgBtn.icon-btn .ic-img{width:calc(var(--icn) * 3);height:calc(var(--icn) * 3);}
 #dbgBtn.icon-btn:has(.ic-img){width:calc(var(--icn) * 3 + 6px);height:calc(var(--icn) * 3 + 6px);}
@@ -2074,9 +2077,9 @@ const CARD_BACK = {
 };/*UI_ICONS_END*/
 const icImg = (k, cls)=> UI_ICONS[k] ? `<img class="ic-img${cls?' '+cls:''}" src="${UI_ICONS[k]}" alt="" draggable="false">` : '';   // ドット絵のUIアイコン（48px）
 // ボタン・見出しの先頭の絵文字（🎤🃏など）をドット絵アイコンに差し替えて表示する
-const LABEL_ICONS = {'⚙':'settings','🎤':'declare','✋':'objection','📋':'deckSel','🌐':'net','🃏':'deck','📖':'zukan','📘':'rule','🛠':'debug','👤':'player'};
+const LABEL_ICONS = {'⚙':'settings','🎤':'declare','🗣':'objection','✋':'objection','📋':'deckSel','🌐':'net','🃏':'deck','📖':'zukan','📘':'rule','🛠':'debug','👤':'player'};
 const setLabel = (node, text)=>{
-  const t = String(text==null?'':text), m = t.match(/^(⚙|🎤|✋|📋|🌐|🃏|📖|📘|🛠|👤)\uFE0F?\s*/), k = m && LABEL_ICONS[m[1]];
+  const t = String(text==null?'':text), m = t.match(/^(⚙|🎤|🗣|✋|📋|🌐|🃏|📖|📘|🛠|👤)\uFE0F?\s*/), k = m && LABEL_ICONS[m[1]];
   if(k && UI_ICONS[k]){ node.textContent = ''; node.insertAdjacentHTML('afterbegin', icImg(k,'ic-inl')); node.appendChild(document.createTextNode(t.slice(m[0].length))); }
   else node.textContent = t;
 };
@@ -7447,7 +7450,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v205';
+const APP_VERSION = 'v207';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -7458,15 +7461,16 @@ function renderModeSelect(){
   wrap.appendChild(h);
   const add = (text, onclick, primary)=>{
     const b = el('button', primary ? 'primary' : undefined);
-    b.style.width = '100%'; b.style.marginBottom = '10px';
+    b.style.width = '100%'; b.style.marginBottom = '10px'; b.classList.add('menu-btn');
     setLabel(b, text);
+    { const tn = b.lastChild; if(tn && tn.nodeType===3){ const m = tn.textContent.match(/^(.*?)(（.*）)$/); const sp = document.createElement('span'); sp.className = 'mb-t'; if(m){ sp.appendChild(document.createTextNode(m[1])); const sm = document.createElement('small'); sm.textContent = m[2]; sp.appendChild(sm); } else sp.appendChild(document.createTextNode(tn.textContent)); b.replaceChild(sp, tn); } }
     if(onclick) b.onclick = onclick; else { b.disabled = true; b.style.opacity = '0.5'; }
     wrap.appendChild(b);
   };
   const stage = rule=>()=>{ setRule(rule); state.mode='campaign'; state.campaignScreen='stageSelect'; render(); };
   const deck = rule=>()=>{ setRule(rule); state.mode='campaign'; state.campaignScreen='deckEdit'; render(); };
-  add('ステージモードで遊ぶ（ラッシュデュエル）', stage('rush'), true);
-  add('ステージモードで遊ぶ（スタンダードデュエル）', stage('standard'), true);
+  add('🎤 ステージモードで遊ぶ（ラッシュデュエル）', stage('rush'), true);
+  add('🎤 ステージモードで遊ぶ（スタンダードデュエル）', stage('standard'), true);
   add('対戦モードで遊ぶ（ラッシュデュエル・準備中）', null);
   add('🌐 2人対戦（オンライン・スタンダードデュエル）', ()=>{ setRule('standard'); pvpnOpen(); }, true);
   add('🃏 デッキ編集（ラッシュデュエル ※デッキは20〜30枚）', deck('rush'));
@@ -14717,7 +14721,7 @@ function renderModal(){
     }
     const actions = el('div','modal-actions');
     const no = el('button'); no.textContent = '使わない'; no.onclick = ap.onNo;
-    const yes = el('button','primary'); yes.textContent = ap.yesLabel || '無効にする'; yes.onclick = ap.onYes;
+    const yes = el('button','primary'); setLabel(yes, ap.yesLabel || '無効にする'); yes.onclick = ap.onYes;
     actions.appendChild(no); actions.appendChild(yes);
     modal.appendChild(actions);
     overlay.appendChild(modal);
@@ -15354,7 +15358,7 @@ function renderModal(){
       const q = el('p'); q.textContent = `${sf.opponentName}は、この宣言をどうしますか？（異議はあと${sf.objLeft}回）`; modal.appendChild(q);
       const passBtn = el('button','primary'); passBtn.textContent = '通す（異議なし）';
       passBtn.onclick = ()=>sf.step({objected:false});
-      const objBtn = el('button'); objBtn.textContent = '🗣 異議を唱える（それっておかしくない？）';
+      const objBtn = el('button'); setLabel(objBtn, '🗣 異議を唱える（それっておかしくない？）');
       objBtn.disabled = sf.objLeft<=0;
       objBtn.onclick = ()=>{ sf.stage = 'rebut'; fdFlowTimer(sf); render(); };
       actions.appendChild(passBtn); actions.appendChild(objBtn);
