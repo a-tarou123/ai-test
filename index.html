@@ -7453,7 +7453,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v209';
+const APP_VERSION = 'v210';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -8554,6 +8554,17 @@ function fxPointAnim(cls, x, y, size, color, kind){
   setTimeout(()=>d.remove(), 600);
 }
 // 攻撃の突進。done() は「ぶつかった瞬間」に呼ばれ、戦闘結果の反映はそこで行う。
+// 自由宣言の画面を出す前に、「どのモンスターへの攻撃か」を赤い矢印で見せる（矢印が消えてから then を実行）。演出OFF・対象なしなら、すぐ then。
+function fxPreAttackArrow(attackerUid, targetUid, then){
+  try{
+    if(targetUid && fxOk() && !fxBusy && fxTargetArrow(attackerUid, targetUid, {ms:500})){
+      fxBusy = true;
+      setTimeout(()=>{ fxBusy = false; window._arrowLast = null; then(); }, 760);
+      return;
+    }
+  }catch(e){ fxBusy = false; }
+  then();
+}
 function playAttackRush(attackerUid, targetUid, direct, done){
   // 攻撃の対象がどのカードかわかるよう、突進の前に赤い矢印を見せる
   let started = false; const go = ()=>{ if(started) return; started = true; playAttackRushCore(attackerUid, targetUid, direct, done); };
@@ -11002,7 +11013,7 @@ function weakAttackOffer(attackerUid, targetUid){
         onResolve: (result)=>{ if(result===FREE_DECLARE_CANCELLED){ ask(); return; } go(result || null); }
       }); },
     {okLabel:'🎤 自由宣言する', cancelLabel:'そのまま攻撃する', onCancel:()=>{ closeModal(); state._fdWeakSkip = true; declareAttackCore(attackerUid, targetUid); }});
-  ask();
+  fxPreAttackArrow(attackerUid, targetUid, ask);   // 自由宣言の前にも、攻撃の対象を矢印で見せる
   return true;
 }
 
@@ -11024,7 +11035,7 @@ function declareAttackCore(attackerUid, targetUid){
       }
     }
     if(shouldCpuTryAiDefense(targetCard, attackerCard)){
-      cpuAiDefenseAttempt(attackerCard, targetCard, attackerUid, targetUid, defenderIdx);
+      fxPreAttackArrow(attackerUid, targetUid, ()=>cpuAiDefenseAttempt(attackerCard, targetCard, attackerUid, targetUid, defenderIdx));   // CPUの自由宣言の前にも矢印
       return;
     }
     resolveAttack(attackerUid, targetUid, null);
@@ -11037,11 +11048,15 @@ function declareAttackCore(attackerUid, targetUid){
     resolveAttack(attackerUid, targetUid, null);
     return;
   }
-  state.modal = {
-    title: availableTraps.length>0 ? `${defender.name}の罠発動チャンス` : `${defender.name}の自由宣言チャンス`,
-    battleChoice: {attackerUid, targetUid, defenderIdx, traps: availableTraps, attackerCard, targetCard, attackerName: me().name, canFreeDefend}
+  const openChoice = ()=>{
+    state.modal = {
+      title: availableTraps.length>0 ? `${defender.name}の罠発動チャンス` : `${defender.name}の自由宣言チャンス`,
+      battleChoice: {attackerUid, targetUid, defenderIdx, traps: availableTraps, attackerCard, targetCard, attackerName: me().name, canFreeDefend}
+    };
+    render();
   };
-  render();
+  if(canFreeDefend) fxPreAttackArrow(attackerUid, targetUid, openChoice);   // 自由宣言の前に、どのモンスターへの攻撃か矢印で見せる（自由宣言OFFなら出さない）
+  else openChoice();
 }
 
 function isCpuAceCard(card){
