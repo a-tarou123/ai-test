@@ -1178,7 +1178,9 @@ button.primary:hover{background:var(--gold);}
 .zk-prof{display:flex;gap:10px;flex-wrap:nowrap;margin-bottom:6px;align-items:flex-start;}
 .zk-prof img{width:46%;max-width:240px;flex:none;aspect-ratio:1/1;object-fit:cover;border-radius:8px;border:2px solid var(--gold-dim);}
 .zk-prof .zk-pi{flex:1;min-width:200px;font-size:13px;line-height:1.7;}
-@media (max-width:400px){ .lp-banner .fd-pip .ic-img{width:var(--icn);height:var(--icn);} }
+@media (max-width:400px){ .lp-banner .lp-val{font-size:13px;letter-spacing:0;} .lp-banner .lp-who{font-size:8px;} .lp-banner .lp-portrait{width:16px;height:16px;} .lp-banner{gap:3px;padding-right:18px;} }
+#dbgBtn.icon-btn .ic-img{width:calc(var(--icn) * 3);height:calc(var(--icn) * 3);}
+#dbgBtn.icon-btn:has(.ic-img){width:calc(var(--icn) * 3 + 6px);height:calc(var(--icn) * 3 + 6px);}
 </style>
 </head>
 <body>
@@ -7445,7 +7447,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v204';
+const APP_VERSION = 'v205';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -16074,6 +16076,10 @@ function startDebugBattle(myKey, enemyKey, keep){
   state.message = '🛠 デバッグ対戦（右下の🛠ボタンでカードの移動・固定ルートの設定・初期化ができます）';
   render();
 }
+// デバッグ対戦以外の対戦を始めたら、デバッグ状態（🛠ボタン）を必ず解除する
+let __dbgStarting = false;
+{ const _sdb = startDebugBattle; startDebugBattle = function(...a){ __dbgStarting = true; try{ return _sdb.apply(this,a); } finally{ __dbgStarting = false; } };
+  const _scb = startCampaignBattle; startCampaignBattle = function(...a){ if(!__dbgStarting) state.debug = null; return _scb.apply(this,a); }; }
 function dbgExit(){
   if(state.debug && state.progress && state.debug.prevKey!==undefined) state.progress.selectedDeckKey = state.debug.prevKey;
   state.debug = null; state.mode = null; state.campaignScreen = null; render();
