@@ -697,7 +697,7 @@ button.primary:hover{background:var(--gold);}
   /* ドット絵は元画像の2倍（画面のドット2つぶんで1ドット＝整数倍）。足元（枠の下端）がカードの下端から --gb だけ下になるように置く */
   :root{--icn:calc(48px / var(--dpr, 2.5));}   /* ドット絵アイコン（48px）は画面のドット1つぶん＝整数倍で表示 */
   .ic-img{image-rendering:pixelated;}
-  .card-gif.gif-fd{width:calc(var(--gw, 128) * 1px / var(--dpr, 2.5));top:calc(100% + var(--gh) / 4 - 3px)}   /* カードのすぐ下に立たせる（ⓘを隠さない） */
+  .card-gif.gif-fd{width:calc(var(--gw, 128) * 1px / var(--dpr, 2.5));top:calc(100% - 4px)}   /* カードの下端に、ドット絵の上のほうが少し重なる位置（ⓘは手前に出る） */
   :root{--gb:54px;--gh:calc(256px / var(--dpr, 2.5));}   /* --gb は描画のたびにゾーンの空きに合わせて上書き（fitGifSpace） */
   .card-gif{width:calc(var(--gw, 128) * 2px / var(--dpr, 2.5));top:calc(100% + var(--gb) - var(--gh) / 2)}
   .card.is-defense .card-gif{top:50%;left:calc(50% + (var(--sh) / 2 + var(--gb) - var(--gh) / 2) / var(--ds))}
@@ -7458,7 +7458,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v211';
+const APP_VERSION = 'v212';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
