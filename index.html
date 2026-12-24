@@ -297,6 +297,10 @@ body:has(.modal-overlay) .fix-back, body:has(.modal-overlay) .fix-bar{display:no
 .card.has-gif{overflow:visible}
 .slot:has(.card-gif){overflow:visible;z-index:4}   /* 枠からはみ出してもGIFを切らない（全身を表示） */
 .card-gif{position:absolute;left:50%;top:50%;translate:-50% -50%;width:min(calc(var(--gw, 128) * 1px * var(--gifx, 1)), 94%);height:auto;image-rendering:pixelated;image-rendering:crisp-edges;pointer-events:none;z-index:3;-webkit-user-drag:none;user-select:none}
+.card-gif.gif-fd{--gifx:.5}   /* 伏せカードのドット絵は小さめ（等倍）にして、ⓘや絵を隠しすぎない */
+.fd-peek{position:absolute;inset:0;border-radius:inherit;background-size:cover;background-position:center;pointer-events:none;z-index:2;opacity:0;animation:fdPeek 5s ease-in-out infinite;overflow:hidden}
+.fd-peek span{position:absolute;left:0;right:0;bottom:0;padding:8px 2px 2px;font-size:8px;line-height:1.15;text-align:center;color:#fff;background:linear-gradient(180deg,rgba(0,0,0,0),rgba(0,0,0,.75));text-shadow:0 0 3px #000}
+@keyframes fdPeek{0%,32%{opacity:0}46%,68%{opacity:.62}82%,100%{opacity:0}}   /* 伏せカード → 実際のカード（うっすら） → 伏せカード のループ */
 .card.is-defense .card-gif{rotate:-90deg;scale:calc(1 / var(--ds, 1))}   /* 横向きのカードの中でも、GIFは縦向き・同じ大きさのまま */
 @media (min-width:900px){ :root{--gifx:2} }
 .card.is-defense{
@@ -500,7 +504,7 @@ body:has(.modal-overlay) .fix-back, body:has(.modal-overlay) .fix-bar{display:no
   font-size:11px;
   display:flex;align-items:center;justify-content:center;
   line-height:1;
-  z-index:2;
+  z-index:6;   /* ドット絵（z-index:3）より手前に出して、伏せカードでも隠れないようにする */
 }
 .info-btn:hover{background:rgba(0,0,0,0.7);}
 .detail-row{display:flex;justify-content:space-between;font-size:13px;color:var(--gold);margin-bottom:6px;}
@@ -693,6 +697,7 @@ button.primary:hover{background:var(--gold);}
   /* ドット絵は元画像の2倍（画面のドット2つぶんで1ドット＝整数倍）。足元（枠の下端）がカードの下端から --gb だけ下になるように置く */
   :root{--icn:calc(48px / var(--dpr, 2.5));}   /* ドット絵アイコン（48px）は画面のドット1つぶん＝整数倍で表示 */
   .ic-img{image-rendering:pixelated;}
+  .card-gif.gif-fd{width:calc(var(--gw, 128) * 1px / var(--dpr, 2.5));top:calc(100% + var(--gh) / 4 - 3px)}   /* カードのすぐ下に立たせる（ⓘを隠さない） */
   :root{--gb:54px;--gh:calc(256px / var(--dpr, 2.5));}   /* --gb は描画のたびにゾーンの空きに合わせて上書き（fitGifSpace） */
   .card-gif{width:calc(var(--gw, 128) * 2px / var(--dpr, 2.5));top:calc(100% + var(--gb) - var(--gh) / 2)}
   .card.is-defense .card-gif{top:50%;left:calc(50% + (var(--sh) / 2 + var(--gb) - var(--gh) / 2) / var(--ds))}
@@ -7453,7 +7458,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v210';
+const APP_VERSION = 'v211';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -8922,12 +8927,12 @@ function renderCard(c, ctx){
     card.addEventListener('dragend', ()=>card.classList.remove('dragging'));
   }
 
-  const addGif = (src, fieldIdx)=>{
-    const gi = document.createElement('img'); gi.className = 'card-gif'; card.classList.add('has-gif'); gi.src = src; gi.alt = ''; gi.draggable = false; card.appendChild(gi);
+  const addGif = (src, fieldIdx, small)=>{
+    const gi = document.createElement('img'); gi.className = 'card-gif' + (small ? ' gif-fd' : ''); card.classList.add('has-gif'); gi.src = src; gi.alt = ''; gi.draggable = false; card.appendChild(gi);
     if(ctx.location==='field' && fieldIdx===0) gi.classList.add('gif-edge-l');
     { const gw = ()=>{ if(gi.naturalWidth) gi.style.setProperty('--gw', gi.naturalWidth); }; gi.addEventListener('load', gw); gw(); }   // 元画像の幅（128でも192でも）に合わせて整数倍で表示
   };
-  if(isFaceDown && !ctx.locked && typeof FACEDOWN_GIF!=='undefined' && FACEDOWN_GIF) addGif(FACEDOWN_GIF, ctx.idx);   // 伏せている魔法・罠は、自分も相手も共通のドット絵
+  if(isFaceDown && !ctx.locked && typeof FACEDOWN_GIF!=='undefined' && FACEDOWN_GIF) addGif(FACEDOWN_GIF, ctx.idx, true);   // 伏せている魔法・罠は、自分も相手も共通のドット絵
   if(isFaceDown){
     const backUrl = (typeof CARD_BACK !== 'undefined') ? (CARD_BACK[c.type] || CARD_BACK.default) : null;
     if(backUrl){
@@ -8938,6 +8943,10 @@ function renderCard(c, ctx){
       card.textContent = '伏せカード';
     }
     const canReveal = state.pvpnet ? (ctx.owner===state.pvpSeat) : (state.cpu ? (ctx.owner===0) : (ctx.owner===state.current));
+    if(canReveal && c.art && !ctx.locked){   // 自分の伏せカードだけ、実際のカード絵をうっすら重ねて見せる（詳細を開かなくても何か分かる）
+      const pk = el('div','fd-peek'); pk.style.backgroundImage = `url('${c.art}')`;
+      const nm = document.createElement('span'); nm.textContent = c.name; pk.appendChild(nm); card.appendChild(pk);
+    }
     if(canReveal){
       const info = el('div','info-btn');
       info.innerHTML = '&#9432;';
