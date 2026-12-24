@@ -7462,7 +7462,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v214';
+const APP_VERSION = 'v215';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -15964,7 +15964,7 @@ function fxNegateFlash(){
 const SFX_LIST = [
   ['操作', [['ok','決定'],['cancel','キャンセル'],['invalid','押せない'],['tap','カード選択'],['open','画面が開く']]],
   ['ターン', [['turnStart','ターン開始'],['turnEnd','ターンエンド'],['phase','フェイズ移行'],['draw','カードをドロー'],['notice','相手の番の知らせ']]],
-  ['召喚・カード操作', [['summon','召喚'],['tribute','生け贄召喚'],['special','特殊召喚'],['fusion','融合召喚'],['synchro','シンクロ召喚'],['set','カードを伏せる'],['position','表示形式の変更'],['ace','エースのカットイン']]],
+  ['召喚・カード操作', [['summon','召喚'],['tribute','生け贄召喚'],['special','特殊召喚'],['fusion','融合召喚'],['synchro','シンクロ召喚'],['set','カードを伏せる'],['position','表示形式の変更'],['ace','エース出現・エース効果'],['battleStart','バトル開始（VS）']]],
   ['効果', [['activate','効果発動'],['trap','伏せカード発動'],['up','アップ（攻撃アップ・回復）'],['down','ダウン（攻撃ダウン・無効化）'],['bounce','手札に戻す'],['banish','除外'],['control','コントロール奪取']]],
   ['バトル', [['attack','攻撃'],['attackDirect','直接攻撃'],['destroyBattle','破壊（バトル）'],['destroyEffect','破壊（効果）'],['damage','ダメージ'],['lpTick','LPカウント音'],['pinch','ピンチ警告']]],
   ['自由宣言・判定', [['declare','意義あり（自由宣言）'],['objection','待った（異議）'],['think','AI判定中'],['judgeOk','判定：通った'],['judgeNg','判定：却下'],['dice','ダイス'],['coin','コイントス'],['timeWarn','制限時間わずか']]],
@@ -16016,6 +16016,7 @@ const SFX = (()=>{
     synchro(){ arp([392,523.25,659.25,783.99,1046.5,1318.5,1568], .07, .1, 'square', .09); [523.25,783.99,1046.5,1568].forEach(f=>T(f,f,.8,'triangle',.1,.55)); T(2093,2093,1,'sine',.07,.55); N(.4,.1,'highpass',5000,9000,.55); T(90,45,.5,'sine',.3,.55); },
     set(){ N(.1,.18,'lowpass',1200,200,0); T(220,110,.12,'sine',.22,.02); },
     position(){ N(.1,.3,'bandpass',900,2400,0,1); T(420,760,.09,'triangle',.14,.02); },
+    battleStart(){ N(.5,.6,'bandpass',300,3500,0,1.2); N(.5,.6,'bandpass',3500,300,.12,1.2); T(100,900,.5,'sawtooth',.08,0); T(70,35,.8,'sine',.5,.55); N(.4,.4,'lowpass',3000,200,.55); [392,493.88,587.33,783.99].forEach(f=>T(f,f,.7,'square',.08,.55)); T(1568,1568,.9,'sine',.07,.55); },
     ace(){ T(90,40,.7,'sine',.45); T(200,1600,.55,'sawtooth',.09); N(.6,.12,'bandpass',200,4500,0,1.5); T(1046.5,1046.5,.8,'triangle',.08,.5); },
     activate(){ T(700,1500,.22,'sine',.14); T(1500,2400,.18,'triangle',.08,.1); N(.18,.05,'highpass',5000,8000,.05); },
     trap(){ N(.08,.2,'bandpass',1500,3000,0,1); T(1300,260,.25,'sawtooth',.12,.02); T(1046,1046,.4,'triangle',.1,.2); T(1568,1568,.35,'sine',.07,.24); },
@@ -16138,6 +16139,8 @@ function sfxApply(prev){
   wrap('doFusion', ()=>{ _sfxSummonClaim = Date.now(); _sfxNoDestroyUntil = Date.now()+3500; });
   wrap('showFusionCutIn', (m, fm, syn)=>{ _sfxSummonClaim = Date.now(); _sfxNoDestroyUntil = Date.now()+3500; SFX.play(syn ? 'synchro' : 'fusion'); });
   wrap('showAceCutIn', ()=>SFX.play('ace'));
+  wrap('showAcePersona', ()=>SFX.play('ace'));
+  wrap('showBattleIntro', ()=>{ if(!_vsSkipNext) SFX.play('battleStart'); });
   wrap('showActivationCutIn', (card, wasFaceDown)=>SFX.play(wasFaceDown ? 'trap' : 'activate'));
   wrap('playAttackRushCore', (a, t, direct)=>SFX.play(direct ? 'attackDirect' : 'attack'));
   wrap('resolveAttack', ()=>{ _sfxBattleUntil = Date.now()+2500; });
