@@ -7462,7 +7462,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v215';
+const APP_VERSION = 'v216';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -15008,13 +15008,20 @@ function renderModal(){
       modal.appendChild(mkP((from==='synchro' ? '自分フィールドのモンスター（と、指定があれば手札・魔法罠ゾーンの魔法・罠）を素材にして' : from==='grave' ? '墓地の素材を除外して' : from==='deckExtra' ? 'デッキ・エクストラデッキの素材を墓地へ送って' : from==='hand' ? '手札の素材を除外して' : from==='deck' ? 'デッキの素材を墓地へ送って' : from==='all' ? 'デッキ・手札・フィールドの素材を墓地へ送って' : '手札・フィールドの素材を墓地へ送って') + '、融合召喚するモンスターを選んでください。', 'font-size:12px;color:var(--muted);'));
       const list = el('div'); list.style.cssText = 'display:flex;flex-direction:column;gap:6px;margin-bottom:10px;max-height:50vh;overflow-y:auto;';
       opts.forEach(o=>{
-        const row = el('div'); row.style.cssText = 'display:flex;gap:6px;align-items:stretch;';
-        const b = el('button'); b.style.cssText = 'flex:1;text-align:left;';
-        b.innerHTML = `<strong>${o.fm.name}</strong>　ATK${o.fm.atk}/DEF${o.fm.def}<br><span style="font-size:11px;color:var(--muted);">${from==='fieldAll' ? '素材不要（自分フィールドを全て除外して特殊召喚）' : '素材: '+fusionRecipeText(o.fm)}</span>`;
-        b.onclick = ()=>{ if(from==='fieldAll'){ state.modal = null; doFusion(card, idx, o.fm, []); return; } fs.fmUid = o.fm.uid; fs.stage = 'material'; fs.chosen = []; render(); };
-        const ib = el('button'); ib.textContent = 'ℹ️'; ib.style.padding = '2px 10px';
-        ib.onclick = ()=>showCardDetail(o.fm, state.modal);
-        row.appendChild(b); row.appendChild(ib); list.appendChild(row);
+        // EXデッキの一覧と同じ見た目（左にカード画像）。ⓘは右上に置く
+        const c = o.fm;
+        const row = el('div'); row.className = 'gy-row';
+        row.style.cssText = 'padding:6px 34px 6px 8px;background:var(--panel2);border-radius:5px;border-left:3px solid var(--gold-dim);cursor:pointer;position:relative;';
+        const body = el('div'); body.style.cssText = 'flex:1;min-width:0;';
+        body.innerHTML = `<strong style="font-size:13px;">${c.name}</strong> <span style="font-size:11px;color:var(--muted);">（モンスター）</span><div style="font-size:12px;">ATK${c.atk}/DEF${c.def}</div><div style="font-size:11px;color:var(--muted);">${from==='fieldAll' ? '素材不要（自分フィールドを全て除外して特殊召喚）' : '素材: '+fusionRecipeText(c)}</div>`;
+        const _art = c.art || ((typeof CARD_ARTS!=='undefined') ? CARD_ARTS[c.id] : null);
+        const th = el('div','gy-thumb'); if(_art) th.style.backgroundImage = `url('${_art}')`; else th.textContent = '🂠';
+        row.appendChild(th); row.appendChild(body);
+        row.onclick = ()=>{ if(from==='fieldAll'){ state.modal = null; doFusion(card, idx, o.fm, []); return; } fs.fmUid = o.fm.uid; fs.stage = 'material'; fs.chosen = []; render(); };
+        const ib = el('div','info-btn'); ib.textContent = 'i'; ib.title = 'カードの詳細';
+        ib.style.cssText = 'position:absolute;top:6px;right:6px;bottom:auto;left:auto;width:22px;height:22px;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:3;';
+        ib.onclick = (e)=>{ e.stopPropagation(); showCardDetail(o.fm, state.modal); };
+        row.appendChild(ib); list.appendChild(row);
       });
       modal.appendChild(list);
       const acts0 = el('div','modal-actions');
