@@ -6770,10 +6770,14 @@ function render(){
   phaseBannerCheck();
   try{ document.querySelectorAll('.event-banner').forEach(b=>{ const t = b.querySelector('.eb-text'); if(t && t.scrollWidth > t.clientWidth+1) b.classList.add('has-more'); }); }catch(e){}
   flyApply(_fly);
+  const _sf = _sfxLast;
   fxStateApply(_st);
   _fxLast = fxStateSnap();
+  try{ sfxApply(_sf); }catch(e){}
+  _sfxLast = sfxSnap();
 }
 let _fxLast = null;
+let _sfxLast = null, _sfxSummonClaim = 0, _sfxNoDestroyUntil = 0, _sfxBattleUntil = 0, _sfxThinkTimer = null, _sfxWarnLast = -1, _sfxObjAt = 0;
 function renderCore(){
   if(!state.pvpnet){ try{ purgeTokens(); }catch(e){} sweepStrayCards(); recomputeAuras(); }
   const board = document.getElementById('board');
@@ -7458,7 +7462,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v213';
+const APP_VERSION = 'v214';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -15586,6 +15590,26 @@ function renderModal(){
       const spTxt = el('span'); spTxt.style.fontSize = '13px';
       spTxt.textContent = '【動作確認用】異議・判定のときに、通る確率を表示する（OFFだと見えません。配布時はこの設定を削除予定）';
       spRow.appendChild(spChk); spRow.appendChild(spTxt); wrap.appendChild(spRow); }
+    { const box = el('div'); box.id = 'sfxTestBox';
+      box.style.cssText = 'margin-bottom:12px;padding:8px 10px;border:1px solid var(--gold-dim);border-radius:6px;';
+      const hd = el('div'); hd.style.cssText = 'font-weight:700;margin-bottom:6px;'; setLabel(hd, '🔊 効果音'); box.appendChild(hd);
+      const r1 = el('label'); r1.style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:6px;cursor:pointer;';
+      const c1 = el('input'); c1.type = 'checkbox'; c1.checked = SFX.on(); c1.onchange = e=>{ try{ localStorage.setItem('duelSeOn', e.target.checked ? '1' : '0'); }catch(_){} if(e.target.checked) SFX.play('ok'); };
+      const t1 = el('span'); t1.textContent = '効果音を鳴らす'; r1.appendChild(c1); r1.appendChild(t1); box.appendChild(r1);
+      const r2 = el('div'); r2.style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:8px;';
+      const t2 = el('span'); t2.textContent = '音量'; const rg = el('input'); rg.type = 'range'; rg.min = 0; rg.max = 100; rg.step = 5; rg.value = Math.round(SFX.vol()*100); rg.style.flex = '1';
+      const vv = el('span'); vv.textContent = rg.value; vv.style.minWidth = '2.5em';
+      rg.oninput = ()=>{ vv.textContent = rg.value; try{ localStorage.setItem('duelSeVol', rg.value); }catch(_){} };
+      rg.onchange = ()=>SFX.play('ok');
+      r2.appendChild(t2); r2.appendChild(rg); r2.appendChild(vv); box.appendChild(r2);
+      const dt = document.createElement('details'); const sm = document.createElement('summary'); sm.textContent = '効果音の試し聴き（タップで鳴ります）'; sm.style.cssText = 'cursor:pointer;margin-bottom:6px;'; dt.appendChild(sm);
+      SFX_LIST.forEach(([g, items])=>{
+        const gh = el('div'); gh.textContent = g; gh.style.cssText = 'font-size:12px;color:var(--muted);margin:8px 0 3px;'; dt.appendChild(gh);
+        const row = el('div'); row.style.cssText = 'display:flex;flex-wrap:wrap;gap:5px;';
+        items.forEach(([k, lab])=>{ const b = el('button'); b.textContent = lab; b.style.cssText = 'padding:5px 8px;font-size:12px;'; b.onclick = ()=>SFX.play(k, {v:1}); row.appendChild(b); });
+        dt.appendChild(row);
+      });
+      box.appendChild(dt); wrap.appendChild(box); }
     { const dbRow = el('label');
       dbRow.style.cssText = 'display:flex;align-items:center;gap:8px;margin-bottom:12px;padding:8px 10px;border:1px solid var(--gold-dim);border-radius:6px;cursor:pointer;';
       const dbChk = el('input'); dbChk.type = 'checkbox'; dbChk.checked = dbgBtnOn();
@@ -15935,6 +15959,213 @@ function fxBanner(ownerIdx, kind, text){
 function fxNegateFlash(){
   try{ const layer = document.getElementById('fxLayer'); if(!layer) return; const d=document.createElement('div'); d.className='fx-negate-flash'; layer.appendChild(d); setTimeout(()=>d.remove(),700); }catch(_){}
 }
+
+// ==================== 効果音（Web Audioで合成。音声ファイル不要） ====================
+const SFX_LIST = [
+  ['操作', [['ok','決定'],['cancel','キャンセル'],['invalid','押せない'],['tap','カード選択'],['open','画面が開く']]],
+  ['ターン', [['turnStart','ターン開始'],['turnEnd','ターンエンド'],['phase','フェイズ移行'],['draw','カードをドロー'],['notice','相手の番の知らせ']]],
+  ['召喚・カード操作', [['summon','召喚'],['tribute','生け贄召喚'],['special','特殊召喚'],['fusion','融合召喚'],['synchro','シンクロ召喚'],['set','カードを伏せる'],['position','表示形式の変更'],['ace','エースのカットイン']]],
+  ['効果', [['activate','効果発動'],['trap','伏せカード発動'],['up','アップ（攻撃アップ・回復）'],['down','ダウン（攻撃ダウン・無効化）'],['bounce','手札に戻す'],['banish','除外'],['control','コントロール奪取']]],
+  ['バトル', [['attack','攻撃'],['attackDirect','直接攻撃'],['destroyBattle','破壊（バトル）'],['destroyEffect','破壊（効果）'],['damage','ダメージ'],['lpTick','LPカウント音'],['pinch','ピンチ警告']]],
+  ['自由宣言・判定', [['declare','意義あり（自由宣言）'],['objection','待った（異議）'],['think','AI判定中'],['judgeOk','判定：通った'],['judgeNg','判定：却下'],['dice','ダイス'],['coin','コイントス'],['timeWarn','制限時間わずか']]],
+  ['決着・通信', [['win','勝利'],['lose','敗北'],['matched','対戦相手が見つかった'],['disconnect','通信切れ警告']]]
+];
+const SFX = (()=>{
+  let ctx = null, master = null, noiseBuf = null; const last = {};
+  const on = ()=>{ try{ return localStorage.getItem('duelSeOn')!=='0'; }catch(e){ return true; } };
+  const vol = ()=>{ try{ const v = localStorage.getItem('duelSeVol'); return v==null ? 0.6 : Math.max(0, Math.min(1, (+v)/100)); }catch(e){ return 0.6; } };
+  const mkNoise = (c)=>{ const b = c.createBuffer(1, c.sampleRate*1.5, c.sampleRate), d = b.getChannelData(0); for(let i=0;i<d.length;i++) d[i] = Math.random()*2-1; return b; };
+  function init(){
+    if(ctx) return ctx;
+    try{
+      const AC = window.AudioContext || window.webkitAudioContext; if(!AC) return null;
+      ctx = new AC(); const comp = ctx.createDynamicsCompressor(); master = ctx.createGain(); master.connect(comp); comp.connect(ctx.destination); noiseBuf = mkNoise(ctx);
+    }catch(e){ ctx = null; }
+    return ctx;
+  }
+  function unlock(){ const c = init(); if(c && c.state==='suspended') c.resume().catch(()=>{}); }
+  // ---- 音の部品 ----
+  function T(f0, f1, dur, type, v, d){   // 音程つきの音（f0→f1へ滑らせる）
+    const t = ctx.currentTime + (d||0) + 0.005, o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type || 'square'; o.frequency.setValueAtTime(f0, t); if(f1 && f1!==f0) o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t+dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t+0.006); g.gain.exponentialRampToValueAtTime(0.0001, t+dur);
+    o.connect(g); g.connect(master); o.start(t); o.stop(t+dur+0.03);
+  }
+  function N(dur, v, ft, f0, f1, d, q){   // ノイズ（フィルターの周波数をf0→f1へ動かす）
+    const t = ctx.currentTime + (d||0) + 0.005, s = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    s.buffer = noiseBuf; s.loop = true; f.type = ft || 'bandpass'; f.Q.value = q || 1; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(Math.max(30, f1||f0), t+dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(v, t+0.008); g.gain.exponentialRampToValueAtTime(0.0001, t+dur);
+    s.connect(f); f.connect(g); g.connect(master); s.start(t, Math.random()*0.5); s.stop(t+dur+0.03);
+  }
+  const arp = (fs, step, dur, type, v, d0)=>fs.forEach((f,i)=>T(f, f, dur, type, v, (d0||0)+i*step));
+  const S = {
+    ok(){ T(660,660,.07,'square',.16); T(990,990,.1,'square',.14,.06); },
+    cancel(){ T(520,520,.07,'square',.15); T(350,350,.1,'square',.13,.06); },
+    invalid(){ T(170,160,.12,'sawtooth',.14); T(170,160,.14,'sawtooth',.14,.14); },
+    tap(){ T(900,700,.05,'triangle',.2); },
+    open(){ T(420,840,.1,'sine',.1); N(.08,.05,'highpass',3000,6000,0); },
+    turnStart(){ arp([523.25,659.25,783.99,1046.5], .08, .16, 'triangle', .16); T(2093,2093,.3,'sine',.06,.3); },
+    turnEnd(){ arp([783.99,659.25,523.25], .09, .16, 'triangle', .14); },
+    phase(){ T(700,700,.05,'square',.09); T(1050,1050,.08,'square',.09,.05); },
+    draw(){ N(.12,.45,'bandpass',1800,5200,0,1.2); T(1400,1900,.06,'triangle',.1,.07); },
+    notice(){ T(1046.5,1046.5,.08,'sine',.12); T(1568,1568,.18,'sine',.12,.09); },
+    summon(){ T(260,520,.16,'square',.12); T(520,1040,.18,'triangle',.14,.1); N(.14,.16,'lowpass',2500,300,.1); T(130,70,.22,'sine',.3,.1); },
+    tribute(){ T(600,90,.38,'sawtooth',.14); N(.35,.14,'lowpass',2000,200,0); T(180,360,.18,'square',.14,.36); T(360,720,.2,'triangle',.16,.44); T(110,60,.3,'sine',.38,.44); N(.16,.2,'lowpass',2800,300,.44); },
+    special(){ arp([784,988,1175,1568,1976], .05, .14, 'sine', .11); T(3136,3136,.3,'triangle',.05,.22); N(.25,.05,'highpass',6000,9000,.1); },
+    fusion(){ T(160,1400,.75,'sawtooth',.09); T(2600,1300,.75,'sawtooth',.07); N(.7,.08,'bandpass',300,3000,0,2); [523.25,659.25,783.99,1046.5].forEach(f=>T(f,f,.7,'triangle',.1,.78)); N(.3,.14,'highpass',4000,8000,.78); T(100,50,.5,'sine',.3,.78); },
+    synchro(){ arp([392,523.25,659.25,783.99,1046.5,1318.5,1568], .07, .1, 'square', .09); [523.25,783.99,1046.5,1568].forEach(f=>T(f,f,.8,'triangle',.1,.55)); T(2093,2093,1,'sine',.07,.55); N(.4,.1,'highpass',5000,9000,.55); T(90,45,.5,'sine',.3,.55); },
+    set(){ N(.1,.18,'lowpass',1200,200,0); T(220,110,.12,'sine',.22,.02); },
+    position(){ N(.1,.3,'bandpass',900,2400,0,1); T(420,760,.09,'triangle',.14,.02); },
+    ace(){ T(90,40,.7,'sine',.45); T(200,1600,.55,'sawtooth',.09); N(.6,.12,'bandpass',200,4500,0,1.5); T(1046.5,1046.5,.8,'triangle',.08,.5); },
+    activate(){ T(700,1500,.22,'sine',.14); T(1500,2400,.18,'triangle',.08,.1); N(.18,.05,'highpass',5000,8000,.05); },
+    trap(){ N(.08,.2,'bandpass',1500,3000,0,1); T(1300,260,.25,'sawtooth',.12,.02); T(1046,1046,.4,'triangle',.1,.2); T(1568,1568,.35,'sine',.07,.24); },
+    up(){ arp([784,988,1175,1568], .07, .12, 'sine', .13); T(3136,3136,.25,'triangle',.04,.25); },
+    down(){ [1175,932,784,587].forEach((f,i)=>T(f,f*.97,.14,'triangle',.13,i*.08)); T(110,80,.35,'sine',.12,.1); },
+    bounce(){ T(280,900,.18,'triangle',.14); N(.12,.1,'bandpass',800,3500,0); T(900,1200,.05,'square',.06,.16); },
+    banish(){ T(1400,180,.45,'sine',.14); N(.4,.08,'highpass',5000,1500,0); T(700,90,.45,'triangle',.07,.05); },
+    control(){ T(220,440,.5,'sawtooth',.09); T(226,452,.5,'sawtooth',.09); T(110,220,.5,'sine',.15); N(.4,.05,'bandpass',500,1500,0,3); },
+    attack(){ N(.28,.8,'bandpass',350,3600,0,1.1); T(180,520,.22,'sawtooth',.14); },
+    attackDirect(){ N(.35,.8,'bandpass',300,4000,0,1.1); T(160,700,.3,'sawtooth',.12); T(110,40,.35,'sine',.45,.3); N(.3,.28,'lowpass',2500,200,.3); },
+    destroyBattle(){ N(.4,.34,'lowpass',3500,250,0); T(160,38,.35,'sine',.45); T(900,200,.12,'square',.1); },
+    destroyEffect(){ N(.32,.2,'highpass',7000,2200,0); T(2000,300,.28,'square',.1); [2637,3136,3951].forEach((f,i)=>T(f,f*.9,.2,'sine',.05,.05+i*.04)); },
+    damage(o){ const v = (o && o.v) || 1; T(240,55,.28,'sawtooth',.2*v); N(.2,.2*v,'lowpass',3000,300,0); T(90,40,.25,'sine',.35*v,.02); },
+    lpTick(){ T(1100,1100,.03,'square',.08); },
+    pinch(){ for(let i=0;i<3;i++){ T(880,880,.09,'square',.12,i*.2); T(660,660,.09,'square',.12,i*.2+.1); } },
+    declare(){ T(880,880,.07,'square',.15); T(1318,1318,.07,'square',.15,.08); T(1760,1760,.16,'square',.15,.16); N(.1,.05,'highpass',5000,8000,.16); },
+    objection(){ N(.12,.3,'lowpass',4000,400,0); T(330,200,.16,'square',.24); T(500,300,.24,'square',.26,.13); T(90,45,.3,'sine',.4,.13); },
+    think(){ T(520,520,.1,'sine',.07); T(660,660,.1,'sine',.07,.2); T(780,780,.14,'sine',.07,.4); },
+    judgeOk(){ arp([523.25,659.25,783.99,1046.5], .07, .14, 'triangle', .14); T(1568,1568,.5,'sine',.09,.28); },
+    judgeNg(){ T(320,200,.3,'sawtooth',.17); T(240,140,.4,'sawtooth',.17,.16); T(70,40,.4,'sine',.3,.16); },
+    dice(){ for(let i=0;i<9;i++){ const f = 900+Math.random()*2600; N(.04,.12,'bandpass',f,f*1.3,i*.065,3); T(300+Math.random()*300,200,.03,'square',.04,i*.065); } T(700,500,.08,'square',.12,.62); },
+    coin(){ N(.1,.1,'bandpass',2000,5000,0); T(3136,3136,.9,'sine',.1,.1); T(3140,3140,.9,'sine',.05,.1); T(4700,4700,.6,'sine',.04,.1); },
+    timeWarn(){ T(1500,1500,.05,'square',.16); },
+    win(){ [[523.25,0],[659.25,.13],[783.99,.26],[1046.5,.4]].forEach(([f,d])=>{ T(f,f,.14,'square',.12,d); T(f/2,f/2,.14,'triangle',.1,d); }); [523.25,659.25,783.99,1046.5].forEach(f=>T(f,f,1,'triangle',.11,.6)); T(2093,2093,1,'sine',.06,.6); N(.4,.08,'highpass',5000,9000,.6); },
+    lose(){ [440,392,349.23,293.66].forEach((f,i)=>T(f,f*.98,.4,'triangle',.14,i*.3)); T(146.83,130,1.2,'sine',.2,.9); },
+    matched(){ arp([659.25,880,1318.5], .1, .14, 'triangle', .14); },
+    disconnect(){ for(let i=0;i<2;i++) T(600,300,.3,'square',.11,i*.35); }
+  };
+  function play(name, o){
+    try{
+      if(!on() || vol()<=0 || !S[name]) return;
+      const c = init(); if(!c) return;
+      if(c.state!=='running'){ c.resume().catch(()=>{}); return; }
+      const now = Date.now(); if(name!=='lpTick' && last[name] && now-last[name] < 70) return; last[name] = now;
+      master.gain.value = vol(); S[name](o||{});
+    }catch(e){}
+  }
+  // 試験用：オフラインで鳴らして、音量のピークと長さを調べる（エラー・無音・音割れの確認）
+  async function analyze(name){
+    const OAC = window.OfflineAudioContext || window.webkitOfflineAudioContext; if(!OAC || !S[name]) return null;
+    const sv = [ctx, master, noiseBuf]; const off = new OAC(1, 44100*3, 44100);
+    ctx = off; master = off.createGain(); master.gain.value = 1; const comp = off.createDynamicsCompressor(); master.connect(comp); comp.connect(off.destination); noiseBuf = mkNoise(off);
+    let err = null; try{ S[name]({}); }catch(e){ err = String(e); }
+    const buf = await off.startRendering(); [ctx, master, noiseBuf] = sv;
+    const d = buf.getChannelData(0); let pk = 0, last = 0; for(let i=0;i<d.length;i++){ const a = Math.abs(d[i]); if(a>pk) pk = a; if(a>0.003) last = i; }
+    return {name, peak:+pk.toFixed(3), sec:+(last/44100).toFixed(2), err};
+  }
+  return {play, unlock, on, vol, analyze, names:()=>Object.keys(S)};
+})();
+function sfxSnap(){
+  try{
+    if(!state.players || !state.players[0]) return null;
+    const m = new Map();
+    state.players.forEach((q,i)=>{
+      const add = (arr, loc)=>(arr||[]).forEach(c=>{ if(c && c.uid!=null) m.set(String(c.uid), {o:i, loc, atk:c.atk, pos:c.position, fd:!!c.faceDown, t:c.type, neg:!!c.effectNegated}); });
+      add(q.field,'f'); add(q.spellTrap,'s'); add(q.graveyard,'g'); add(q.banished,'b'); add(q.hand,'h');
+    });
+    return {p0:state.players[0], m, lp:state.players.map(q=>q.lp), hand:state.players.map(q=>q.hand.length), deck:state.players.map(q=>(q.deck||[]).length), turn:`${state.turnCount}|${state.current}`, phase:state.phase, md:state.modal, pvp:!!state.pvpnet};
+  }catch(e){ return null; }
+}
+function sfxApply(prev){
+  try{
+    const now = sfxSnap(); if(!now || !prev) return;
+    if(now.pvp && !prev.pvp){ SFX.play('matched'); return; }
+    if(!now.pvp && prev.p0!==now.p0) return;   // 新しい対戦が始まった直後は、差を見ない
+    const played = {}, once = (k, fn)=>{ if(played[k]) return; played[k] = 1; fn(); };
+    const me = state.pvpnet ? state.pvpSeat : 0;
+    // ターン・フェイズ
+    const turnChanged = prev.turn!==now.turn;
+    if(turnChanged) setTimeout(()=>SFX.play('turnStart'), 350);
+    else if(prev.phase!==now.phase) SFX.play('phase');
+    // ドロー
+    state.players.forEach((q,i)=>{
+      const n = now.hand[i]-prev.hand[i];
+      if(n>0 && now.deck[i]<prev.deck[i]) for(let k=0;k<Math.min(n,3);k++) setTimeout(()=>SFX.play('draw'), (turnChanged?450:0)+k*130);
+    });
+    // LP
+    state.players.forEach((q,i)=>{
+      const a = prev.lp[i], b = now.lp[i]; if(a==null || a===b) return;
+      const diff = b-a, steps = Math.min(14, 4+Math.floor(Math.abs(diff)/300));
+      if(diff<0) once('dmg', ()=>SFX.play('damage', {v:Math.min(1.5, 0.7+Math.abs(diff)/3000)})); else once('heal', ()=>SFX.play('up'));
+      for(let k=0;k<steps;k++) setTimeout(()=>SFX.play('lpTick'), 120+k*50);
+      if(diff<0 && i===me && b>0 && b<=2000 && a>2000) setTimeout(()=>SFX.play('pinch'), 500);
+    });
+    // カードの動き
+    now.m.forEach((c, uid)=>{
+      const p = prev.m.get(uid);
+      if(!p){
+        if(c.loc==='f' && c.t==='monster') once('sumNew', ()=>{ const t0 = Date.now(); setTimeout(()=>{ if(_sfxSummonClaim > t0-1800) return; SFX.play('special'); }, 380); });
+        else if(c.loc==='s' && c.fd) once('set', ()=>SFX.play('set'));
+        return;
+      }
+      if(p.loc==='h' && c.loc==='f') once('sumHand', ()=>{ const t0 = Date.now(); setTimeout(()=>{ if(_sfxSummonClaim > t0-1800) return; SFX.play('summon'); }, 380); });
+      else if(p.loc==='h' && c.loc==='s' && c.fd) once('set', ()=>SFX.play('set'));
+      else if(p.loc==='f' && c.loc==='g' && c.t==='monster') once('destroy', ()=>{ const t0 = Date.now(), battle = t0 < _sfxBattleUntil; setTimeout(()=>{ if(_sfxNoDestroyUntil > t0) return; SFX.play(battle ? 'destroyBattle' : 'destroyEffect'); }, 200); });
+      else if((p.loc==='f' || p.loc==='s' || p.loc==='g') && c.loc==='b') once('ban', ()=>SFX.play('banish'));
+      else if(p.loc==='f' && c.loc==='h') once('bounce', ()=>SFX.play('bounce'));
+      else if(p.loc==='f' && c.loc==='f' && p.o!==c.o) once('ctrl', ()=>SFX.play('control'));
+      else if(p.loc==='f' && c.loc==='f' && p.pos!==c.pos && p.pos && c.pos) once('pos', ()=>SFX.play('position'));
+      if(p.loc==='f' && c.loc==='f'){
+        if(c.atk>p.atk) once('up', ()=>SFX.play('up')); else if(c.atk<p.atk || (c.neg && !p.neg)) once('down', ()=>SFX.play('down'));
+      }
+    });
+    // 画面（決着・AI判定）
+    if(now.md && now.md!==prev.md){
+      const md = now.md;
+      if(md.campaignResult) setTimeout(()=>SFX.play(md.campaignResult.won ? 'win' : 'lose'), 500);
+      else if(md.gameOver){ const w = md.gameOver.winnerIdx; setTimeout(()=>SFX.play(state.pvpnet ? (w===state.pvpSeat?'win':'lose') : (state.cpu ? (w===0?'win':'lose') : 'win')), 500); }
+      else if(!md.aiThinking) SFX.play('open');
+    }
+    if(state.modal && state.modal.aiThinking && !_sfxThinkTimer){
+      SFX.play('think');
+      _sfxThinkTimer = setInterval(()=>{ if(!(state.modal && state.modal.aiThinking)){ clearInterval(_sfxThinkTimer); _sfxThinkTimer = null; return; } SFX.play('think'); }, 1200);
+    }
+  }catch(e){}
+}
+(function installSfx(){
+  const wrap = (name, hook)=>{ try{ const f = window[name]; if(typeof f!=='function') return; window[name] = function(...a){ try{ hook.apply(this, a); }catch(e){} return f.apply(this, a); }; }catch(e){} };
+  wrap('doSummon', (card, tr)=>{ _sfxSummonClaim = Date.now(); const n = Array.isArray(tr) ? tr.length : (+tr||0); if(n>0){ _sfxNoDestroyUntil = Date.now()+2000; SFX.play('tribute'); } else SFX.play('summon'); });
+  wrap('doFusion', ()=>{ _sfxSummonClaim = Date.now(); _sfxNoDestroyUntil = Date.now()+3500; });
+  wrap('showFusionCutIn', (m, fm, syn)=>{ _sfxSummonClaim = Date.now(); _sfxNoDestroyUntil = Date.now()+3500; SFX.play(syn ? 'synchro' : 'fusion'); });
+  wrap('showAceCutIn', ()=>SFX.play('ace'));
+  wrap('showActivationCutIn', (card, wasFaceDown)=>SFX.play(wasFaceDown ? 'trap' : 'activate'));
+  wrap('playAttackRushCore', (a, t, direct)=>SFX.play(direct ? 'attackDirect' : 'attack'));
+  wrap('resolveAttack', ()=>{ _sfxBattleUntil = Date.now()+2500; });
+  wrap('endTurn', ()=>SFX.play('turnEnd'));
+  wrap('showCutIn', ()=>SFX.play('declare'));
+  wrap('showFaceOffCutIn', ()=>{ _sfxObjAt = Date.now(); SFX.play('objection'); });
+  wrap('fxStamp', (text, kind)=>{ if(kind==='obj'){ if(Date.now()-_sfxObjAt > 1500){ _sfxObjAt = Date.now(); SFX.play('objection'); } } else if(kind==='ok') SFX.play('judgeOk'); else if(kind==='ng') SFX.play('judgeNg'); });
+  // ボタン・カードの操作音
+  document.addEventListener('pointerdown', (e)=>{
+    SFX.unlock();
+    try{ const el = document.elementFromPoint(e.clientX, e.clientY), b = el && el.closest && el.closest('button'); if(b && (b.disabled || b.classList.contains('disabled')) && !b.closest('#sfxTestBox')) SFX.play('invalid'); }catch(_){}
+  }, true);
+  document.addEventListener('click', (e)=>{
+    try{
+      const b = e.target.closest && e.target.closest('button');
+      if(b){
+        if(b.closest('#sfxTestBox') || b.disabled) return;
+        const t = (b.textContent||'') + (b.title||'');
+        if(/ダイスを振/.test(t)) SFX.play('dice');
+        else if(/次のフェイズ|ターン終了|ターンを終/.test(t)) return;
+        else if(/キャンセル|やめる|戻る|閉じる|使わない|宣言しない|そのまま|ホームへ|いいえ|中止|✕|×|←/.test(t)) SFX.play('cancel');
+        else SFX.play('ok');
+      } else if(e.target.closest && e.target.closest('.card, .zk-tile')) SFX.play('tap');
+    }catch(_){}
+  }, true);
+  setInterval(()=>{ try{ const t = document.querySelector('.fdt-t'); const m = t && t.textContent.match(/(\d+)/); const s = m ? +m[1] : -1; if(s>0 && s<=5 && s!==_sfxWarnLast){ _sfxWarnLast = s; SFX.play('timeWarn'); } else if(s<0 || s>5) _sfxWarnLast = -1; }catch(_){} }, 400);
+})();
+
 (function installFxArrows(){
   // 効果が対象にしたカード（モンスター・伏せ/永続の魔法罠）へ矢印を出す。効果が実行される直前に呼ぶ
   const wrapB = (name, before)=>{
