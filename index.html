@@ -7474,7 +7474,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v219';
+const APP_VERSION = 'v220';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -16276,7 +16276,8 @@ function sfxApply(prev){
 };/*DEFEAT_END*/
 // ---- 敗北カットイン：ライフ0で負けた側のキャラ絵を大きく出す（対象：DEFEAT_CUTINS に登録した名前） ----
 // 敗北カットインの画像は DEFEAT_IMGS（キー＝敵id。e0＝プレイヤー側の「魔道の申し子アイリス」）。吹き出しの文言は DEFEAT_LINES（無ければ吹き出しなし）
-const DEFEAT_LINES = {e0:'きゃあぁぁーーー！！'};
+const DEFEAT_LINES = {};   // キャラ別の文言（無ければ下の既定）
+const DEFEAT_LINE_DEFAULT = 'きゃあぁぁーーー！！';
 function defeatCfgFor(loser){
   try{
     const nm = (state.players[loser] && state.players[loser].name) || '';
@@ -16284,7 +16285,8 @@ function defeatCfgFor(loser){
     if(loser===1 && state.cpu && state.cpu.enemyId) id = state.cpu.enemyId;
     else if(nm==='魔道の申し子アイリス') id = 'e0';
     else if(typeof ENEMY_ROSTER!=='undefined'){ const e = ENEMY_ROSTER.find(x=>x.name===nm); if(e) id = e.enemyId; }
-    return (id && DEFEAT_IMGS[id]) ? {icon:id, line:DEFEAT_LINES[id]||''} : null;
+    if(!id && loser===0) id = 'e0';   // 自分側でキャラ不明（自作デッキなど）は、アイリスを使う
+    return (id && DEFEAT_IMGS[id]) ? {icon:id, line:DEFEAT_LINES[id]||DEFEAT_LINE_DEFAULT} : null;
   }catch(e){ return null; }
 }
 function defeatBubbleOn(){ try{ return localStorage.getItem('duelDefeatBubble')==='1'; }catch(e){ return false; } }
@@ -16319,7 +16321,7 @@ function showDefeatCutIn(cfg){
     let ms = 0;
     try{
       const me = state.pvpnet ? state.pvpSeat : 0, loser = 1 - winnerIdx;
-      const showIt = /ライフ|LP/.test(String(reasonText||'')) && ((state.cpu || state.pvpnet) ? loser!==me : true);
+      const showIt = /ライフ|LP/.test(String(reasonText||''));
       const cfg = defeatCfgFor(loser);
       if(showIt && cfg) ms = showDefeatCutIn(cfg);
     }catch(e){ ms = 0; }
