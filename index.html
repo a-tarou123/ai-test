@@ -2093,8 +2093,7 @@ const CARD_BACK = {
   zukan: 'ui/zukan.png',
   rule: 'ui/rule.png',
   debug: 'ui/debug.png',
-  player: 'ui/player.png',
-  defeat_e0: 'ui/defeat_e0.png'
+  player: 'ui/player.png'
 };/*UI_ICONS_END*/
 const icImg = (k, cls)=> UI_ICONS[k] ? `<img class="ic-img${cls?' '+cls:''}" src="${UI_ICONS[k]}" alt="" draggable="false">` : '';   // ドット絵のUIアイコン（48px）
 // ボタン・見出しの先頭の絵文字（🎤🃏など）をドット絵アイコンに差し替えて表示する
@@ -7475,7 +7474,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v218';
+const APP_VERSION = 'v219';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -16247,15 +16246,52 @@ function sfxApply(prev){
 })();
 
 
+/*DEFEAT_BEGIN*/const DEFEAT_IMGS = {
+  e0: 'ui/defeat_e0.webp',
+  e1: 'ui/defeat_e1.webp',
+  e2: 'ui/defeat_e2.webp',
+  e3: 'ui/defeat_e3.webp',
+  e4: 'ui/defeat_e4.webp',
+  e5: 'ui/defeat_e5.webp',
+  e6: 'ui/defeat_e6.webp',
+  e7: 'ui/defeat_e7.webp',
+  e8: 'ui/defeat_e8.webp',
+  e9: 'ui/defeat_e9.webp',
+  e10: 'ui/defeat_e10.webp',
+  e11: 'ui/defeat_e11.webp',
+  e12: 'ui/defeat_e12.webp',
+  e13: 'ui/defeat_e13.webp',
+  e14: 'ui/defeat_e14.webp',
+  e15: 'ui/defeat_e15.webp',
+  e16: 'ui/defeat_e16.webp',
+  e17: 'ui/defeat_e17.webp',
+  e18: 'ui/defeat_e18.webp',
+  e19: 'ui/defeat_e19.webp',
+  e20: 'ui/defeat_e20.webp',
+  e21: 'ui/defeat_e21.webp',
+  e22: 'ui/defeat_e22.webp',
+  e23: 'ui/defeat_e23.webp',
+  e24: 'ui/defeat_e24.webp',
+  e25: 'ui/defeat_e25.webp'
+};/*DEFEAT_END*/
 // ---- 敗北カットイン：ライフ0で負けた側のキャラ絵を大きく出す（対象：DEFEAT_CUTINS に登録した名前） ----
-const DEFEAT_CUTINS = {
-  '魔道の申し子アイリス': {icon:'defeat_e0', line:'きゃあぁぁーーー！！'}
-};
+// 敗北カットインの画像は DEFEAT_IMGS（キー＝敵id。e0＝プレイヤー側の「魔道の申し子アイリス」）。吹き出しの文言は DEFEAT_LINES（無ければ吹き出しなし）
+const DEFEAT_LINES = {e0:'きゃあぁぁーーー！！'};
+function defeatCfgFor(loser){
+  try{
+    const nm = (state.players[loser] && state.players[loser].name) || '';
+    let id = null;
+    if(loser===1 && state.cpu && state.cpu.enemyId) id = state.cpu.enemyId;
+    else if(nm==='魔道の申し子アイリス') id = 'e0';
+    else if(typeof ENEMY_ROSTER!=='undefined'){ const e = ENEMY_ROSTER.find(x=>x.name===nm); if(e) id = e.enemyId; }
+    return (id && DEFEAT_IMGS[id]) ? {icon:id, line:DEFEAT_LINES[id]||''} : null;
+  }catch(e){ return null; }
+}
 function defeatBubbleOn(){ try{ return localStorage.getItem('duelDefeatBubble')==='1'; }catch(e){ return false; } }
 function setDefeatBubbleOn(v){ try{ localStorage.setItem('duelDefeatBubble', v?'1':'0'); }catch(e){} }
 function showDefeatCutIn(cfg){
   try{
-    const src = (typeof UI_ICONS!=='undefined') && UI_ICONS[cfg.icon]; if(!src) return 0;
+    const src = DEFEAT_IMGS[cfg.icon]; if(!src) return 0;
     const lvl = fxLevel(); if(lvl==='off') return 0;
     const old = document.getElementById('defeatCutin'); if(old) old.remove();
     const hold = lvl==='short' ? 1500 : 2500;
@@ -16284,8 +16320,7 @@ function showDefeatCutIn(cfg){
     try{
       const me = state.pvpnet ? state.pvpSeat : 0, loser = 1 - winnerIdx;
       const showIt = /ライフ|LP/.test(String(reasonText||'')) && ((state.cpu || state.pvpnet) ? loser!==me : true);
-      const nm = (state.players[loser] && state.players[loser].name) || '';
-      const cfg = DEFEAT_CUTINS[nm] || (state.campaignEnemy && DEFEAT_CUTINS[state.campaignEnemy.name] && loser===1 ? DEFEAT_CUTINS[state.campaignEnemy.name] : null);
+      const cfg = defeatCfgFor(loser);
       if(showIt && cfg) ms = showDefeatCutIn(cfg);
     }catch(e){ ms = 0; }
     if(ms>0){
