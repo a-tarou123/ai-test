@@ -7474,7 +7474,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v221';
+const APP_VERSION = 'v222';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -15962,8 +15962,13 @@ render();
 // ==================== 効果発動バナー ====================
 // 各効果が実際に発動したとき、効果の種類（ドロー／サーチ／特殊召喚／無効化／回復…）を文字つきで表示する。
 let fxBannerSeq = 0;
+let _fxBnLast = {};
 function fxBanner(ownerIdx, kind, text){
   try{
+    // 同じ効果の文字が二重に出ないようにする（対象選択→効果処理の両方から呼ばれることがあるため）
+    const _k = ownerIdx+'|'+kind+'|'+text, _n = Date.now();
+    if(_fxBnLast[_k] && _n-_fxBnLast[_k] < 500) return;
+    _fxBnLast[_k] = _n;
     setTimeout(()=>{
       const layer = document.getElementById('fxLayer'); if(!layer) return;
       const bn = document.querySelector(`.lp-banner[data-owner="${ownerIdx}"]`);
