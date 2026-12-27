@@ -1199,11 +1199,11 @@ button.primary:hover{background:var(--gold);}
 #defeatCutin .dc-slide{position:absolute;inset:0;animation-duration:var(--dc-slide,1.3s);animation-timing-function:cubic-bezier(.08,.75,.25,1);animation-fill-mode:both;}
 #defeatCutin.from-left .dc-slide{animation-name:dcSlideL;}
 #defeatCutin.from-right .dc-slide{animation-name:dcSlideR;}
-#defeatCutin .dc-bubble{position:absolute;left:50%;top:56%;width:min(86vw,470px);transform:translate(-50%,-50%);animation:dcPop .28s var(--dc-bub,1.15s) cubic-bezier(.2,1.6,.4,1) both;filter:drop-shadow(0 4px 6px rgba(0,0,0,.5));}
+#defeatCutin .dc-bubble{position:absolute;left:50%;bottom:calc(6% + env(safe-area-inset-bottom,0px));width:min(92vw,520px);transform:translateX(-50%);animation:dcPop .28s var(--dc-bub,1.15s) cubic-bezier(.2,1.6,.4,1) both;filter:drop-shadow(0 4px 6px rgba(0,0,0,.5));}
 #defeatCutin.out{animation:dcOut .5s ease-in forwards;}
 @keyframes dcSlideL{from{transform:translateX(-115vw);opacity:.2}to{transform:none;opacity:1}}
 @keyframes dcSlideR{from{transform:translateX(115vw);opacity:.2}to{transform:none;opacity:1}}
-@keyframes dcPop{from{transform:translate(-50%,-50%) scale(.3);opacity:0}to{transform:translate(-50%,-50%) scale(1);opacity:1}}
+@keyframes dcPop{from{transform:translateX(-50%) scale(.3);opacity:0}to{transform:translateX(-50%) scale(1);opacity:1}}
 @keyframes dcOut{to{opacity:0}}
 </style>
 </head>
@@ -7475,7 +7475,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v225';
+const APP_VERSION = 'v226';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
