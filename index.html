@@ -7475,7 +7475,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v226';
+const APP_VERSION = 'v227';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
@@ -15070,18 +15070,27 @@ function renderModal(){
       cands.forEach(e=>{
         const picked = fs.chosen.includes(e.c.uid);
         const grey = !picked && okSet && !okSet.has(e.c.uid);   // いま選んだ素材と組み合わせられない
-        const b = el('button'); b.style.textAlign = 'left';
-        if(picked) b.classList.add('primary');
-        if(grey){ b.style.opacity = '0.35'; b.style.filter = 'grayscale(1)'; b.style.cursor = 'not-allowed'; }
-        const st = e.c.type==='monster' ? `（ATK${e.c.atk}/DEF${e.c.def}）` : (e.c.type==='spell' ? '（魔法）' : '（罠）');
-        b.textContent = (picked?'✔ ':'') + (grey?'✖ ':'') + `[${FUSION_ZONE_LABEL[e.zone]}] ${e.c.name}${st}`;
-        b.onclick = ()=>{
+        // EXデッキの一覧と同じ見た目（左にカード画像・右上にⓘで詳細）
+        const c = e.c, esc = t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+        const row = el('div'); row.className = 'gy-row';
+        row.style.cssText = 'padding:6px 34px 6px 8px;background:'+(picked?'rgba(60,140,200,.35)':'var(--panel2)')+';border-radius:5px;border-left:3px solid '+(picked?'var(--gold)':'var(--gold-dim)')+';position:relative;cursor:'+(grey?'not-allowed':'pointer')+';';
+        if(grey){ row.style.opacity = '0.35'; row.style.filter = 'grayscale(1)'; }
+        const body = el('div'); body.style.cssText = 'flex:1;min-width:0;';
+        const kind = c.type==='monster' ? 'モンスター' : (c.type==='spell' ? '魔法' : '罠');
+        body.innerHTML = `<div style="font-size:11px;color:var(--gold);">【${esc(FUSION_ZONE_LABEL[e.zone])}】</div><strong style="font-size:13px;">${picked?'✔ ':''}${grey?'✖ ':''}${esc(c.name)}</strong> <span style="font-size:11px;color:var(--muted);">（${kind}）</span>${c.type==='monster'?`<div style="font-size:12px;">ATK${c.atk}/DEF${c.def}</div>`:''}${c.effect?`<div style="font-size:11px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-wrap;">${esc(c.effect)}</div>`:''}`;
+        const _art = c.art || ((typeof CARD_ARTS!=='undefined') ? CARD_ARTS[c.id] : null);
+        const th = el('div','gy-thumb'); if(_art) th.style.backgroundImage = `url('${_art}')`; else th.textContent = '🂠';
+        row.appendChild(th); row.appendChild(body);
+        row.onclick = ()=>{
           if(grey) return;
           const i = fs.chosen.indexOf(e.c.uid);
           if(i>=0) fs.chosen.splice(i,1); else if(fs.chosen.length<maxLen) fs.chosen.push(e.c.uid);
           render();
         };
-        list.appendChild(b);
+        const ibt = el('div','info-btn'); ibt.textContent = 'i'; ibt.title = 'カードの詳細';
+        ibt.style.cssText = 'position:absolute;top:6px;right:6px;bottom:auto;left:auto;width:22px;height:22px;display:flex;align-items:center;justify-content:center;cursor:pointer;z-index:3;';
+        ibt.onclick = (ev)=>{ ev.stopPropagation(); showCardDetail(c, state.modal); };
+        row.appendChild(ibt); list.appendChild(row);
       });
       modal.appendChild(list);
       const valid = fusionValidate(card, idx, fm, fs.chosen);
