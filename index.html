@@ -426,6 +426,11 @@ body:has(.modal-overlay) .fix-back, body:has(.modal-overlay) .fix-bar{display:no
 .card .card-name.hand-name{display:none;}   /* 手札のカードには名前を出さない（絵を見やすく。名前はⓘ詳細で確認） */
 .hm-def{bottom:3px;left:3px;color:#9fd0ff;}
 .hand-mini.stat-up{color:#7dff9a} .hand-mini.stat-down{color:#ffb35c}
+/* 場のモンスターの数値も手札と同じ色：攻撃力=赤、守備力=水色（上昇=緑／下降=橙も手札と同じ） */
+.card.is-attack .pos-val{color:#ff6b6b} .card.is-defense .pos-val{color:#9fd0ff}
+.card.is-attack .pos-val.stat-up,.card.is-defense .pos-val.stat-up{color:#7dff9a}
+.card.is-attack .pos-val.stat-down,.card.is-defense .pos-val.stat-down{color:#ffb35c}
+.card.is-attack .card-stats.field-stats span.stat-active{color:#ff6b6b} .card.is-defense .card-stats.field-stats span.stat-active{color:#9fd0ff}
 .hm-type{top:3px;left:3px;font-size:11px;}
 .hm-spell{color:#9fc7ff;} .hm-trap{color:#ff9aa8;}
 .hand-cost-badge{
@@ -684,6 +689,8 @@ button.primary:hover{background:var(--gold);}
   .slot-group.monster-group .card-pos{background:rgba(0,0,0,0.55);padding:0 3px;border-radius:3px}
   .slot-group.monster-group .card-pos .pos-label{display:none}
   .slot-group.monster-group .card-pos .pos-val{display:inline;font-size:11px;line-height:13px}
+  /* 守備表示：カードは90°回っているので、守備力の数値だけ逆回転して、カードの見た目の「上」に横向き（読める向き）で出す。ドット絵と重ならない */
+  .slot-group.monster-group .card.is-defense .field-header{position:absolute;left:0;top:0;margin:0;box-sizing:border-box;width:calc(var(--sh) * var(--ds, 1) - 4px);transform-origin:0 0;translate:calc((var(--sh) * var(--cr) * var(--ds, 1) - var(--sh)) / 2 / var(--ds, 1)) calc(var(--sh) - 4px);rotate:-90deg;scale:calc(1 / var(--ds, 1));z-index:4}
   .slot-group.monster-group .card-stats.field-stats{display:none}
   /* スマホ：「デッキ残り」「手札(n)」の文字行は表示しない（EX/手札/墓地/除外はアイコンのチップで表示済み）。その分フィールドを上へ詰め、手札は下へ詰める */
   .zone-title{display:none;}
@@ -7654,7 +7661,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v229';
+const APP_VERSION = 'v232';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
