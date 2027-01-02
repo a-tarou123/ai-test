@@ -690,6 +690,7 @@ button.primary:hover{background:var(--gold);}
   .slot-group.monster-group .card-pos .pos-label{display:none}
   .slot-group.monster-group .card-pos .pos-val{display:inline;font-size:11px;line-height:13px}
   /* 守備表示：カードは90°回っているので、守備力の数値だけ逆回転して、カードの見た目の「上」に横向き（読める向き）で出す。ドット絵と重ならない */
+  .slot-group.monster-group .card.is-defense{overflow:visible}   /* GIFなしのカードでも、枠の外に出した帯を切らない */
   .slot-group.monster-group .card.is-defense .field-header{position:absolute;left:0;top:0;margin:0;box-sizing:border-box;width:calc(var(--sh) * var(--ds, 1) - 4px);transform-origin:0 0;translate:calc((var(--sh) * var(--cr) * var(--ds, 1) - var(--sh)) / 2 / var(--ds, 1)) calc(var(--sh) - 4px);rotate:-90deg;scale:calc(1 / var(--ds, 1));z-index:4}
   .slot-group.monster-group .card-stats.field-stats{display:none}
   /* スマホ：「デッキ残り」「手札(n)」の文字行は表示しない（EX/手札/墓地/除外はアイコンのチップで表示済み）。その分フィールドを上へ詰め、手札は下へ詰める */
@@ -7661,7 +7662,7 @@ function pvpnQuestion(q, cm){
 }
 // PVPN-CLIENT-END
 
-const APP_VERSION = 'v232';
+const APP_VERSION = 'v233';
 function renderModeSelect(){
   const wrap = el('div','player-zone');
   wrap.style.maxWidth = '520px';
